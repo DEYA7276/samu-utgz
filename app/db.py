@@ -195,6 +195,43 @@ class StudentNotification(Base):
     leido: Mapped[bool] = mapped_column(Boolean, default=False)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
+class AttentionRequest(Base):
+    __tablename__ = 'solicitudes_atencion'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    folio: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    motivo: Mapped[str] = mapped_column(String(250))
+    detalles: Mapped[str] = mapped_column(String(600), default='')
+    estado: Mapped[str] = mapped_column(String(30), default='pendiente', index=True)
+    observaciones_enfermeria: Mapped[str] = mapped_column(String(500), default='')
+    historial: Mapped[str] = mapped_column(Text, default='[]')
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class SecureMessage(Base):
+    __tablename__ = 'mensajes_seguros'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    sender_role: Mapped[str] = mapped_column(String(20), index=True)
+    sender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mensaje: Mapped[str] = mapped_column(Text)
+    estado: Mapped[str] = mapped_column(String(20), default='enviado')
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class RecordProblemReport(Base):
+    __tablename__ = 'reportes_ficha'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    folio: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    tipo: Mapped[str] = mapped_column(String(60), index=True)
+    descripcion: Mapped[str] = mapped_column(String(1000))
+    estado: Mapped[str] = mapped_column(String(30), default='recibido', index=True)
+    resolucion_nota: Mapped[str] = mapped_column(String(500), default='')
+    historial: Mapped[str] = mapped_column(Text, default='[]')
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 engine = create_engine(DB_URL, connect_args={'check_same_thread':False} if DB_URL.startswith('sqlite') else {}, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 

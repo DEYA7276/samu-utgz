@@ -1,5 +1,5 @@
 """SAMU UTGZ v2: backend API, sesiones seguras, PDF y mensajería SMTP."""
-import base64, hashlib, io, os, re, secrets
+import base64, hashlib, io, json, os, re, secrets
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 from email.utils import parseaddr
@@ -17,7 +17,7 @@ load_dotenv()
 
 from . import pdf_templates as pdf, mailer, importer
 from .auth import authenticated, requires_admin, hash_password, check_password, new_login, hash_token, now, naive_utc, COOKIE, COOKIE_SECURE
-from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification
+from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification, AttentionRequest, SecureMessage, RecordProblemReport
 
 STATIC=Path(__file__).resolve().parent/'static'
 PROD=os.getenv('APP_ENV','development')=='production'
@@ -409,6 +409,12 @@ def student_session_data(student: Student, session_token: str, db) -> dict:
         'seguimiento': None if level >= 2 else 'Requiere que tu matricula este registrada en el sistema.'
     }
 
+    mensajes_no_leidos = db.scalar(select(func.count(SecureMessage.id)).where(
+        SecureMessage.student_id == student.id,
+        SecureMessage.sender_role == 'enfermeria',
+        SecureMessage.estado != 'leido'
+    )) or 0
+
     return {
         'ok': True,
         'student_id': student.id,
@@ -436,6 +442,7 @@ def student_session_data(student: Student, session_token: str, db) -> dict:
         'explicacion_bloqueo': explicacion_bloqueo,
         'avisos': avisos_list,
         'avisos_no_leidos': no_leidos,
+        'mensajes_no_leidos': mensajes_no_leidos,
         'created': student.created.isoformat() if student.created else None
     }
 
@@ -1593,6 +1600,391 @@ def student_perfil_salud(auth: tuple[Student, StudentSession] = Depends(student_
         'programa_educativo': datos.get('programa_educativo', ''),
         'grupo': datos.get('grupo', ''),
     }
+
+def _parse_hist(raw: str) -> list:
+    try:
+        data = json.loads(raw or '[]')
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def _serialize_solicitud(r: AttentionRequest, student: Student | None = None) -> dict:
+    item = {
+        'id': r.id,
+        'folio': r.folio,
+        'student_id': r.student_id,
+        'motivo': r.motivo,
+        'detalles': r.detalles or '',
+        'estado': r.estado,
+        'observaciones_enfermeria': r.observaciones_enfermeria or '',
+        'historial': _parse_hist(r.historial),
+        'created': r.created.strftime('%d/%m/%Y %H:%M') if r.created else '',
+        'updated': r.updated.strftime('%d/%m/%Y %H:%M') if r.updated else '',
+    }
+    if student:
+        item['nombre_estudiante'] = student.nombre_aspirante
+        item['matricula'] = student.matricula or 'Sin matricula'
+        item['folio_ficha'] = student.folio
+    return item
+
+def _serialize_reporte(r: RecordProblemReport, student: Student | None = None) -> dict:
+    item = {
+        'id': r.id,
+        'folio': r.folio,
+        'student_id': r.student_id,
+        'tipo': r.tipo,
+        'descripcion': r.descripcion,
+        'estado': r.estado,
+        'resolucion_nota': r.resolucion_nota or '',
+        'historial': _parse_hist(r.historial),
+        'created': r.created.strftime('%d/%m/%Y %H:%M') if r.created else '',
+        'updated': r.updated.strftime('%d/%m/%Y %H:%M') if r.updated else '',
+    }
+    if student:
+        item['nombre_estudiante'] = student.nombre_aspirante
+        item['matricula'] = student.matricula or 'Sin matricula'
+        item['folio_ficha'] = student.folio
+    return item
+
+# --- FASE 3: SOLICITUDES DE ATENCION (ESTUDIANTE Y ENFERMERIA) ---
+
+@app.get('/api/estudiante/solicitudes')
+def student_list_solicitudes(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    rows = db.scalars(select(AttentionRequest).where(AttentionRequest.student_id == student.id).order_by(desc(AttentionRequest.created))).all()
+    return {'ok': True, 'solicitudes': [_serialize_solicitud(r) for r in rows]}
+
+@app.post('/api/estudiante/solicitudes')
+def student_create_solicitud(d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    motivo = clean(d, 'motivo', True, 240)
+    detalles = clean(d, 'detalles', False, 580)
+    activa = db.scalar(select(AttentionRequest).where(
+        AttentionRequest.student_id == student.id,
+        AttentionRequest.estado.in_(['pendiente', 'aceptada'])
+    ))
+    if activa:
+        bad(f'Ya tienes una solicitud activa ({activa.folio}) en estado {activa.estado}. Espera a que sea atendida o cancelala antes de crear otra.', 409)
+    t_now = now()
+    folio = f'SOL-{t_now.year}-{secrets.token_hex(3).upper()}'
+    hist = [{'estado': 'pendiente', 'fecha': t_now.strftime('%d/%m/%Y %H:%M'), 'actor': 'Estudiante', 'nota': 'Solicitud registrada desde el portal'}]
+    req = AttentionRequest(
+        folio=folio,
+        student_id=student.id,
+        motivo=motivo,
+        detalles=detalles,
+        estado='pendiente',
+        historial=json.dumps(hist, ensure_ascii=False),
+        created=t_now,
+        updated=t_now
+    )
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+    return {'ok': True, 'solicitud': _serialize_solicitud(req)}
+
+@app.post('/api/estudiante/solicitudes/{req_id}/cancelar')
+def student_cancel_solicitud(req_id: int, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    req = db.scalar(select(AttentionRequest).where(AttentionRequest.id == req_id, AttentionRequest.student_id == student.id))
+    if not req:
+        bad('Solicitud no encontrada.', 404)
+    if req.estado not in ('pendiente', 'aceptada'):
+        bad('Solo puedes cancelar solicitudes en estado pendiente o aceptada.', 400)
+    t_now = now()
+    req.estado = 'cancelada'
+    req.updated = t_now
+    hist = _parse_hist(req.historial)
+    hist.append({'estado': 'cancelada', 'fecha': t_now.strftime('%d/%m/%Y %H:%M'), 'actor': 'Estudiante', 'nota': 'Cancelada por el estudiante'})
+    req.historial = json.dumps(hist, ensure_ascii=False)
+    db.commit()
+    return {'ok': True, 'solicitud': _serialize_solicitud(req)}
+
+@app.get('/api/enfermeria/solicitudes')
+def nurse_list_solicitudes(estado: str = '', current=Depends(authenticated), db=Depends(db_session)):
+    q = select(AttentionRequest, Student).join(Student, AttentionRequest.student_id == Student.id)
+    if estado:
+        q = q.where(AttentionRequest.estado == estado)
+    q = q.order_by(desc(AttentionRequest.created))
+    rows = db.execute(q).all()
+    return {'ok': True, 'solicitudes': [_serialize_solicitud(r, s) for r, s in rows]}
+
+@app.put('/api/enfermeria/solicitudes/{req_id}')
+def nurse_update_solicitud(req_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    req = db.get(AttentionRequest, req_id)
+    if not req:
+        bad('Solicitud no encontrada.', 404)
+    nuevo_estado = clean(d, 'estado', True, 30)
+    if nuevo_estado not in ('pendiente', 'aceptada', 'atendida', 'rechazada', 'cancelada'):
+        bad('Estado invalido.', 400)
+    nota = clean(d, 'observaciones_enfermeria', False, 480)
+    t_now = now()
+    req.estado = nuevo_estado
+    if nota:
+        req.observaciones_enfermeria = nota
+    req.updated = t_now
+    hist = _parse_hist(req.historial)
+    hist.append({
+        'estado': nuevo_estado,
+        'fecha': t_now.strftime('%d/%m/%Y %H:%M'),
+        'actor': current.name or 'Enfermeria',
+        'nota': nota or f'Estado actualizado a {nuevo_estado}'
+    })
+    req.historial = json.dumps(hist, ensure_ascii=False)
+    db.add(StudentNotification(
+        student_id=req.student_id,
+        tipo='solicitud_atencion',
+        titulo=f'Actualizacion de solicitud {req.folio}',
+        mensaje=f'Tu solicitud de atencion paso a estado: {nuevo_estado}.' + (f' Nota: {nota}' if nota else '')
+    ))
+    audit(db, current.id, f'solicitud_{nuevo_estado}', 'solicitudes_atencion', req.id)
+    db.commit()
+    student = db.get(Student, req.student_id)
+    return {'ok': True, 'solicitud': _serialize_solicitud(req, student)}
+
+# --- FASE 3: BUZON DE MENSAJES SEGUROS ---
+
+@app.get('/api/estudiante/mensajes')
+def student_list_mensajes(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    msgs = db.scalars(select(SecureMessage).where(SecureMessage.student_id == student.id).order_by(SecureMessage.created)).all()
+    t_now = now()
+    changed = False
+    for m in msgs:
+        if m.sender_role == 'enfermeria' and m.estado != 'leido':
+            m.estado = 'leido'
+            m.read_at = t_now
+            changed = True
+    if changed:
+        db.commit()
+    return {
+        'ok': True,
+        'mensajes': [{
+            'id': m.id,
+            'sender_role': m.sender_role,
+            'mensaje': m.mensaje,
+            'estado': m.estado,
+            'fecha': m.created.strftime('%d/%m/%Y %H:%M') if m.created else '',
+            'read_at': m.read_at.strftime('%d/%m/%Y %H:%M') if m.read_at else None
+        } for m in msgs]
+    }
+
+@app.post('/api/estudiante/mensajes')
+def student_send_mensaje(d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    texto = clean(d, 'mensaje', True, 1500)
+    t_now = now()
+    msg = SecureMessage(
+        student_id=student.id,
+        sender_role='estudiante',
+        sender_id=student.id,
+        mensaje=texto,
+        estado='enviado',
+        created=t_now
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+    return {
+        'ok': True,
+        'mensaje': {
+            'id': msg.id,
+            'sender_role': msg.sender_role,
+            'mensaje': msg.mensaje,
+            'estado': msg.estado,
+            'fecha': msg.created.strftime('%d/%m/%Y %H:%M') if msg.created else ''
+        }
+    }
+
+@app.get('/api/enfermeria/mensajes')
+def nurse_list_conversaciones(current=Depends(authenticated), db=Depends(db_session)):
+    msgs = db.scalars(select(SecureMessage).order_by(desc(SecureMessage.created))).all()
+    conv_map = {}
+    for m in msgs:
+        if m.student_id not in conv_map:
+            conv_map[m.student_id] = {
+                'student_id': m.student_id,
+                'ultimo_mensaje': m.mensaje[:120],
+                'ultima_fecha': m.created.strftime('%d/%m/%Y %H:%M') if m.created else '',
+                'ultimo_remitente': m.sender_role,
+                'no_leidos': 0,
+                'total': 0
+            }
+        conv_map[m.student_id]['total'] += 1
+        if m.sender_role == 'estudiante' and m.estado != 'leido':
+            conv_map[m.student_id]['no_leidos'] += 1
+            if m.estado == 'enviado':
+                m.estado = 'recibido'
+    db.commit()
+    if not conv_map:
+        return {'ok': True, 'conversaciones': []}
+    students = {s.id: s for s in db.scalars(select(Student).where(Student.id.in_(list(conv_map.keys())))).all()}
+    result = []
+    for sid, c in conv_map.items():
+        s = students.get(sid)
+        c['nombre_estudiante'] = s.nombre_aspirante if s else f'Estudiante #{sid}'
+        c['matricula'] = (s.matricula or 'Sin matricula') if s else ''
+        c['folio_ficha'] = s.folio if s else ''
+        result.append(c)
+    return {'ok': True, 'conversaciones': result}
+
+@app.get('/api/enfermeria/mensajes/{student_id}')
+def nurse_get_conversacion(student_id: int, current=Depends(authenticated), db=Depends(db_session)):
+    student = db.get(Student, student_id)
+    if not student:
+        bad('Estudiante no encontrado.', 404)
+    msgs = db.scalars(select(SecureMessage).where(SecureMessage.student_id == student_id).order_by(SecureMessage.created)).all()
+    t_now = now()
+    changed = False
+    for m in msgs:
+        if m.sender_role == 'estudiante' and m.estado != 'leido':
+            m.estado = 'leido'
+            m.read_at = t_now
+            changed = True
+    if changed:
+        db.commit()
+    return {
+        'ok': True,
+        'estudiante': {
+            'id': student.id,
+            'nombre': student.nombre_aspirante,
+            'matricula': student.matricula or 'Sin matricula',
+            'folio': student.folio
+        },
+        'mensajes': [{
+            'id': m.id,
+            'sender_role': m.sender_role,
+            'mensaje': m.mensaje,
+            'estado': m.estado,
+            'fecha': m.created.strftime('%d/%m/%Y %H:%M') if m.created else '',
+            'read_at': m.read_at.strftime('%d/%m/%Y %H:%M') if m.read_at else None
+        } for m in msgs]
+    }
+
+@app.post('/api/enfermeria/mensajes/{student_id}')
+def nurse_send_mensaje(student_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    student = db.get(Student, student_id)
+    if not student:
+        bad('Estudiante no encontrado.', 404)
+    texto = clean(d, 'mensaje', True, 1500)
+    t_now = now()
+    msg = SecureMessage(
+        student_id=student.id,
+        sender_role='enfermeria',
+        sender_id=current.id,
+        mensaje=texto,
+        estado='enviado',
+        created=t_now
+    )
+    db.add(msg)
+    db.add(StudentNotification(
+        student_id=student.id,
+        tipo='mensaje_nuevo',
+        titulo='Nuevo mensaje de Enfermeria',
+        mensaje='Tienes una respuesta nueva en tu Buzon de Mensajes Seguros.'
+    ))
+    audit(db, current.id, 'mensaje_enviado', 'mensajes_seguros', student.id)
+    db.commit()
+    db.refresh(msg)
+    return {
+        'ok': True,
+        'mensaje': {
+            'id': msg.id,
+            'sender_role': msg.sender_role,
+            'mensaje': msg.mensaje,
+            'estado': msg.estado,
+            'fecha': msg.created.strftime('%d/%m/%Y %H:%M') if msg.created else ''
+        }
+    }
+
+# --- FASE 3: REPORTE DE PROBLEMAS CON LA FICHA ---
+
+@app.get('/api/estudiante/reportes')
+def student_list_reportes(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    rows = db.scalars(select(RecordProblemReport).where(RecordProblemReport.student_id == student.id).order_by(desc(RecordProblemReport.created))).all()
+    return {'ok': True, 'reportes': [_serialize_reporte(r) for r in rows]}
+
+@app.post('/api/estudiante/reportes')
+def student_create_reporte(d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    tipo = clean(d, 'tipo', True, 60)
+    if tipo not in ('error_nombre', 'informacion_incorrecta', 'posible_duplicado', 'problema_qr', 'otro'):
+        bad('Tipo de incidencia invalido.', 400)
+    descripcion = clean(d, 'descripcion', True, 950)
+    t_now = now()
+    folio = f'REP-{t_now.year}-{secrets.token_hex(3).upper()}'
+    hist = [{'estado': 'recibido', 'fecha': t_now.strftime('%d/%m/%Y %H:%M'), 'actor': 'Estudiante', 'nota': 'Reporte registrado en espera de revision'}]
+    rep = RecordProblemReport(
+        folio=folio,
+        student_id=student.id,
+        tipo=tipo,
+        descripcion=descripcion,
+        estado='recibido',
+        historial=json.dumps(hist, ensure_ascii=False),
+        created=t_now,
+        updated=t_now
+    )
+    db.add(rep)
+    db.commit()
+    db.refresh(rep)
+    return {'ok': True, 'reporte': _serialize_reporte(rep)}
+
+@app.get('/api/enfermeria/reportes')
+def nurse_list_reportes(estado: str = '', current=Depends(authenticated), db=Depends(db_session)):
+    q = select(RecordProblemReport, Student).join(Student, RecordProblemReport.student_id == Student.id)
+    if estado:
+        q = q.where(RecordProblemReport.estado == estado)
+    q = q.order_by(desc(RecordProblemReport.created))
+    rows = db.execute(q).all()
+    return {'ok': True, 'reportes': [_serialize_reporte(r, s) for r, s in rows]}
+
+@app.put('/api/enfermeria/reportes/{rep_id}')
+def nurse_update_reporte(rep_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    rep = db.get(RecordProblemReport, rep_id)
+    if not rep:
+        bad('Reporte no encontrado.', 404)
+    nuevo_estado = clean(d, 'estado', True, 30)
+    if nuevo_estado not in ('recibido', 'en_revision', 'resuelto'):
+        bad('Estado invalido.', 400)
+    nota = clean(d, 'resolucion_nota', False, 480)
+    t_now = now()
+    rep.estado = nuevo_estado
+    if nota:
+        rep.resolucion_nota = nota
+    rep.updated = t_now
+    hist = _parse_hist(rep.historial)
+    hist.append({
+        'estado': nuevo_estado,
+        'fecha': t_now.strftime('%d/%m/%Y %H:%M'),
+        'actor': current.name or 'Enfermeria',
+        'nota': nota or f'Estado cambiado a {nuevo_estado}'
+    })
+    rep.historial = json.dumps(hist, ensure_ascii=False)
+    db.add(StudentNotification(
+        student_id=rep.student_id,
+        tipo='reporte_ficha',
+        titulo=f'Seguimiento de reporte {rep.folio}',
+        mensaje=f'Tu reporte de ficha medica cambio a estado: {nuevo_estado}.' + (f' Nota: {nota}' if nota else '')
+    ))
+    audit(db, current.id, f'reporte_{nuevo_estado}', 'reportes_ficha', rep.id)
+    db.commit()
+    student = db.get(Student, rep.student_id)
+    return {'ok': True, 'reporte': _serialize_reporte(rep, student)}
 
 @app.post('/api/alumnos/consultar-estado')
 def consultar_estado_alumno(d:dict,response:Response,db=Depends(db_session)):

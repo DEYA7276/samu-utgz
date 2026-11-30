@@ -1,4 +1,4 @@
-﻿/* SAMU · PWA y panel web: sin frameworks ni dependencias de CDN. */
+/* SAMU · PWA y panel web: sin frameworks ni dependencias de CDN. */
 'use strict';
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -332,10 +332,17 @@ function frame(content,inner=false){
 }
 
 /* === PORTAL ESTUDIANTIL Y ACCESO PROGRESIVO === */
+async function studentApi(url, opts={}){
+  const token = S.studentToken || S.studentData?.session_token || '';
+  const headers = Object.assign({}, opts.headers || {}, token ? {'Authorization': `Bearer ${token}`} : {});
+  return api(url, Object.assign({}, opts, {headers}));
+}
+
 function studentMenu(){
   const s = S.studentData || {};
   const level = s.nivel_acceso || 0;
   const avisosCount = s.avisos_no_leidos || 0;
+  const msgsCount = s.mensajes_no_leidos || 0;
   const entries = [
     ['portal_inicio', 'home', 'Mi Expediente', true],
     ['portal_credencial', 'qr', 'Credencial QR', level >= 3],
@@ -343,7 +350,10 @@ function studentMenu(){
     ['portal_contacto', 'phone', 'Mis Contactos', level >= 1],
     ['portal_perfil', 'user', 'Mi Perfil de Salud', level >= 1],
     ['portal_emergencia', 'phone', 'Tarjeta de Emergencia', level >= 1],
-    ['portal_campanas', 'heart', 'Campanas de Salud', true],
+    ['portal_solicitudes', 'clipboard', 'Solicitar Atencion', level >= 1],
+    ['portal_mensajes', 'mail', `Buzon de Mensajes ${msgsCount > 0 ? `<span class="badge-count" style="background:#ef4444;color:#fff;font-size:0.75rem;padding:2px 7px;border-radius:10px;margin-left:6px">${msgsCount}</span>` : ''}`, level >= 1],
+    ['portal_reportes', 'alert-triangle', 'Reportar Problema', level >= 1],
+    ['portal_campanas', 'heart', 'Campañas de Salud', true],
     ['portal_biblioteca', 'book', 'Biblioteca Medica', true]
   ];
   return `<aside class="sidebar">
@@ -452,7 +462,7 @@ function loginEstudianteView(){
             <div class="quick-option-box" style="margin-bottom:20px">
               <h4 style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">Sistema de Acceso Progresivo:</h4>
               <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--navy2);line-height:1.6">
-                <li><b>Nivel 0:</b> Sin ficha (registro y campanas abiertas)</li>
+                <li><b>Nivel 0:</b> Sin ficha (registro y campañas abiertas)</li>
                 <li><b>Nivel 1:</b> Ficha registrada (folio oficial y avisos)</li>
                 <li><b>Nivel 2:</b> Matricula vinculada (seguimiento en vivo)</li>
                 <li><b>Nivel 3:</b> Validado por Enfermeria (Credencial QR activa)</li>
@@ -580,6 +590,54 @@ function portalInicioView(data){
           <div>
             ${level >= 1
               ? `<button class="btn secondary sm" data-view="portal_emergencia">${icon('phone',14)} Ver Tarjeta de Emergencia</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Atencion no urgente</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Solicitar Atencion</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? 'Registra solicitudes no urgentes y consulta el seguimiento con folio.'
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_solicitudes">Solicitar / Seguimiento</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Comunicacion Segura</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Buzon con Enfermeria</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? `Mensajes administrativos no urgentes (${data.mensajes_no_leidos || 0} sin leer).`
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_mensajes">Abrir Buzon</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Incidencias de Expediente</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Reportar Problema</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? 'Reporta errores en tu nombre, datos incorrectos o problemas con tu QR.'
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_reportes">Reportar incidencia</button>`
               : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
           </div>
         </div>
@@ -739,7 +797,7 @@ function portalCampanasView(){
       tag: 'Prevencion'
     },
     {
-      titulo: 'Campana contra el Dengue, Zika y Chikungunya',
+      titulo: 'Campaña contra el Dengue, Zika y Chikungunya',
       fecha: 'Permanente',
       desc: 'Revisa las medidas de patio limpio, repelente en areas verdes y eliminacion de criaderos en el campus y hogares.',
       tag: 'Salud Ambiental'
@@ -768,7 +826,7 @@ function portalCampanasView(){
       <p class="muted" style="margin-bottom:20px">Iniciativas institucionales y programas de promocion de la salud organizados por la UTGZ.</p>
       ${html}
     </div>
-  `, 'Campanas de Salud', 'Prevencion y promocion de estilos de vida saludables');
+  `, 'Campañas de Salud', 'Prevencion y promocion de estilos de vida saludables');
 }
 
 function portalBibliotecaView(){
@@ -906,6 +964,230 @@ function portalEmergenciaView(data){
       </section>
     </div>
   `, 'Tarjeta de Emergencia', 'Contactos de emergencia y servicios de salud institucionales');
+}
+
+function badgeEstadoSolicitud(estado){
+  switch(estado){
+    case 'pendiente': return '<span class="pill pending">Pendiente</span>';
+    case 'aceptada': return '<span class="pill info">Aceptada</span>';
+    case 'atendida': return '<span class="pill success">Atendida</span>';
+    case 'rechazada': return '<span class="pill warn">Rechazada</span>';
+    case 'cancelada': return '<span class="pill">Cancelada</span>';
+    default: return `<span class="pill">${escapeHtml(estado)}</span>`;
+  }
+}
+
+function badgeEstadoReporte(estado){
+  switch(estado){
+    case 'recibido': return '<span class="pill pending">Recibido</span>';
+    case 'en_revision': return '<span class="pill info">En revision</span>';
+    case 'resuelto': return '<span class="pill success">Resuelto</span>';
+    default: return `<span class="pill">${escapeHtml(estado)}</span>`;
+  }
+}
+
+function labelTipoReporte(t){
+  return ({
+    error_nombre: 'Error en nombre o apellidos',
+    informacion_incorrecta: 'Informacion incorrecta en ficha',
+    posible_duplicado: 'Posible registro duplicado',
+    problema_qr: 'Problema con Credencial QR',
+    otro: 'Otro problema administrativo'
+  }[t] || t);
+}
+
+function portalSolicitudesView(data){
+  const list = data.solicitudes || [];
+  const tieneActiva = list.some(s => s.estado === 'pendiente' || s.estado === 'aceptada');
+
+  const cardsHtml = list.map(s => {
+    const histHtml = (s.historial || []).map(h => `
+      <div style="display:flex;justify-content:space-between;gap:10px;font-size:0.8rem;padding:5px 0;border-bottom:1px dashed var(--line)">
+        <span><b>${escapeHtml(h.estado)}</b> · ${escapeHtml(h.nota || '')} <small class="muted">(${escapeHtml(h.actor || '')})</small></span>
+        <small class="muted" style="white-space:nowrap">${escapeHtml(h.fecha || '')}</small>
+      </div>
+    `).join('');
+
+    return `
+      <div class="paper" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div>
+            <span style="font-family:monospace;font-weight:700;color:var(--sea)">${escapeHtml(s.folio)}</span>
+            <small class="muted" style="margin-left:8px">${escapeHtml(s.created)}</small>
+          </div>
+          ${badgeEstadoSolicitud(s.estado)}
+        </div>
+        <h4 style="margin:4px 0 6px;color:var(--navy)">${escapeHtml(s.motivo)}</h4>
+        ${s.detalles ? `<p style="margin:0 0 8px;font-size:0.88rem;color:var(--navy2)">${escapeHtml(s.detalles)}</p>` : ''}
+        ${s.observaciones_enfermeria ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Nota de Enfermeria:</b> ${escapeHtml(s.observaciones_enfermeria)}</small></div>` : ''}
+        <details style="margin-top:8px">
+          <summary style="cursor:pointer;font-size:0.82rem;color:var(--sea);font-weight:600">Ver historial de cambios (${(s.historial||[]).length})</summary>
+          <div style="margin-top:8px;padding:6px 0">${histHtml}</div>
+        </details>
+        ${(s.estado === 'pendiente' || s.estado === 'aceptada') ? `
+          <div style="margin-top:12px">
+            <button type="button" class="btn outline sm" data-cancel-solicitud="${s.id}">Cancelar solicitud</button>
+          </div>` : ''}
+      </div>
+    `;
+  }).join('') || '<div class="empty">No has registrado solicitudes de atencion todavia.</div>';
+
+  return studentPortalLayout(`
+    <div style="max-width:820px;margin:0 auto">
+      <div class="warning-banner" style="margin-bottom:18px">
+        <b>Atencion:</b> Este modulo es unicamente para solicitudes no urgentes. Si presentas una emergencia medica real, acude directamente al consultorio de Enfermeria o llama al 911.
+      </div>
+
+      <section class="paper" style="margin-bottom:20px">
+        <span class="eyebrow">Nueva Solicitud</span>
+        <h3 style="margin:6px 0 12px;color:var(--navy)">Solicitar Atencion en Enfermeria</h3>
+        ${tieneActiva ? `
+          <p class="hint" style="margin:0">Ya tienes una solicitud activa (pendiente o aceptada). Para evitar duplicados, espera a que sea atendida o cancelala antes de registrar una nueva.</p>
+        ` : `
+          <form id="form-nueva-solicitud">
+            <div class="form-grid" style="grid-template-columns:1fr">
+              <label class="field">Motivo general de la solicitud
+                <select name="motivo" required>
+                  <option value="">Selecciona un motivo...</option>
+                  <option value="Valoracion general no urgente">Valoracion general no urgente</option>
+                  <option value="Revision de signos vitales">Revision de signos vitales</option>
+                  <option value="Curacion o seguimiento de herida">Curacion o seguimiento de herida</option>
+                  <option value="Revision o entrega de documentos medicos">Revision o entrega de documentos medicos</option>
+                  <option value="Orientacion preventiva de salud">Orientacion preventiva de salud</option>
+                  <option value="Otro motivo no urgente">Otro motivo no urgente</option>
+                </select>
+              </label>
+              <label class="field">Detalles adicionales (opcional, evita datos de emergencia)
+                <textarea name="detalles" rows="2" maxlength="500" placeholder="Ej. Disponibilidad de horario o breve contexto administrativo"></textarea>
+              </label>
+            </div>
+            <div class="actions" style="margin-top:14px">
+              <button type="submit" class="btn green sm">Enviar solicitud</button>
+            </div>
+          </form>
+        `}
+      </section>
+
+      <section>
+        <h3 style="margin:0 0 12px;color:var(--navy)">Seguimiento de Mis Solicitudes</h3>
+        ${cardsHtml}
+      </section>
+    </div>
+  `, 'Solicitar Atencion', 'Registro y seguimiento de solicitudes no urgentes');
+}
+
+function portalMensajesView(data){
+  const msgs = data.mensajes || [];
+  const estadoLabel = st => st === 'leido' ? 'Leido' : st === 'recibido' ? 'Recibido' : 'Enviado';
+
+  const msgsHtml = msgs.map(m => {
+    const isMine = m.sender_role === 'estudiante';
+    return `
+      <div style="display:flex;flex-direction:column;align-items:${isMine ? 'flex-end' : 'flex-start'};margin-bottom:12px">
+        <div style="max-width:82%;padding:12px 15px;border-radius:14px;background:${isMine ? 'var(--sea)' : 'var(--paper)'};color:${isMine ? '#fff' : 'var(--navy)'};border:1px solid ${isMine ? 'var(--sea)' : 'var(--line)'}">
+          <div style="font-size:0.74rem;opacity:0.85;margin-bottom:4px;font-weight:700">
+            ${isMine ? 'Tu' : 'Enfermeria UTGZ'}
+          </div>
+          <div style="font-size:0.9rem;line-height:1.45;white-space:pre-wrap">${escapeHtml(m.mensaje)}</div>
+          <div style="font-size:0.72rem;opacity:0.8;margin-top:6px;text-align:right">
+            ${escapeHtml(m.fecha)} · ${escapeHtml(estadoLabel(m.estado))}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('') || '<div class="empty">No hay mensajes en tu buzon. Puedes enviar una consulta administrativa no urgente abajo.</div>';
+
+  return studentPortalLayout(`
+    <div style="max-width:820px;margin:0 auto">
+      <div class="warning-banner" style="margin-bottom:18px">
+        <b>Canal administrativo y de orientacion:</b> No es un canal de urgencias ni de diagnostico medico. Tu conversacion es privada y solo puede ser consultada por ti y el personal de Enfermeria autorizado.
+      </div>
+
+      <section class="paper" style="margin-bottom:18px;max-height:420px;overflow-y:auto">
+        ${msgsHtml}
+      </section>
+
+      <section class="paper">
+        <form id="form-nuevo-mensaje-estudiante">
+          <label class="field">Escribir mensaje a Enfermeria (no urgente)
+            <textarea name="mensaje" rows="3" maxlength="1500" required placeholder="Escribe tu duda administrativa o consulta no urgente..."></textarea>
+          </label>
+          <div class="actions" style="margin-top:12px">
+            <button type="submit" class="btn green sm">Enviar mensaje</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `, 'Buzon de Mensajes Seguros', 'Comunicacion directa y privada con Enfermeria');
+}
+
+function portalReportesView(data){
+  const list = data.reportes || [];
+
+  const cardsHtml = list.map(r => {
+    const histHtml = (r.historial || []).map(h => `
+      <div style="display:flex;justify-content:space-between;gap:10px;font-size:0.8rem;padding:5px 0;border-bottom:1px dashed var(--line)">
+        <span><b>${escapeHtml(h.estado)}</b> · ${escapeHtml(h.nota || '')}</span>
+        <small class="muted" style="white-space:nowrap">${escapeHtml(h.fecha || '')}</small>
+      </div>
+    `).join('');
+
+    return `
+      <div class="paper" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div>
+            <span style="font-family:monospace;font-weight:700;color:var(--sea)">${escapeHtml(r.folio)}</span>
+            <small class="muted" style="margin-left:8px">${escapeHtml(r.created)}</small>
+          </div>
+          ${badgeEstadoReporte(r.estado)}
+        </div>
+        <div style="font-size:0.82rem;font-weight:700;color:var(--navy2);margin-bottom:4px">${escapeHtml(labelTipoReporte(r.tipo))}</div>
+        <p style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">${escapeHtml(r.descripcion)}</p>
+        ${r.resolucion_nota ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Resolucion de Enfermeria:</b> ${escapeHtml(r.resolucion_nota)}</small></div>` : ''}
+        <details style="margin-top:8px">
+          <summary style="cursor:pointer;font-size:0.82rem;color:var(--sea);font-weight:600">Ver seguimiento (${(r.historial||[]).length})</summary>
+          <div style="margin-top:8px">${histHtml}</div>
+        </details>
+      </div>
+    `;
+  }).join('') || '<div class="empty">No has levantado reportes sobre tu ficha medica.</div>';
+
+  return studentPortalLayout(`
+    <div style="max-width:820px;margin:0 auto">
+      <section class="paper" style="margin-bottom:20px">
+        <span class="eyebrow">Mesa de Correcciones</span>
+        <h3 style="margin:6px 0 10px;color:var(--navy)">Reportar un Problema con mi Ficha Medica</h3>
+        <p class="hint" style="margin-bottom:14px">
+          Por seguridad clinica, los datos sensibles no se modifican de forma automatica. Enfermeria revisara tu reporte y aplicara las correcciones correspondientes.
+        </p>
+        <form id="form-nuevo-reporte-ficha">
+          <div class="form-grid" style="grid-template-columns:1fr">
+            <label class="field">Tipo de incidencia
+              <select name="tipo" required>
+                <option value="">Selecciona una opcion...</option>
+                <option value="error_nombre">Error en nombre o apellidos</option>
+                <option value="informacion_incorrecta">Informacion incorrecta en ficha</option>
+                <option value="posible_duplicado">Posible registro duplicado</option>
+                <option value="problema_qr">Problema con Credencial QR</option>
+                <option value="otro">Otro problema</option>
+              </select>
+            </label>
+            <label class="field">Describe el problema encontrado
+              <textarea name="descripcion" rows="3" maxlength="900" required placeholder="Indica claramente cual es el dato incorrecto o la falla observada..."></textarea>
+            </label>
+          </div>
+          <div class="actions" style="margin-top:14px">
+            <button type="submit" class="btn green sm">Generar ticket de reporte</button>
+          </div>
+        </form>
+      </section>
+
+      <section>
+        <h3 style="margin:0 0 12px;color:var(--navy)">Mis Tickets de Reporte</h3>
+        ${cardsHtml}
+      </section>
+    </div>
+  `, 'Reportar Problema', 'Incidencias de datos, duplicados o Credencial QR');
 }
 
 /* === VISTAS DE ESTADO, CREDENCIAL DIGITAL Y ESCÁNER QR === */
@@ -1171,7 +1453,7 @@ function welcome(){
         <p class="card-desc">
           ${studentLoggedIn 
             ? `Sesion activa como <strong style="color:var(--sea)">${escapeHtml(S.studentData.nombre_estudiante)}</strong>.<br>Nivel de acceso: <b>${escapeHtml(S.studentData.nivel_nombre || 'Estudiante')}</b>.` 
-            : 'Consulta tu Credencial Digital QR, estatus de revision clinica, avisos de Enfermeria, campanas de salud y actualiza tus contactos de emergencia.'}
+            : 'Consulta tu Credencial Digital QR, estatus de revision clinica, avisos de Enfermeria, campañas de salud y actualiza tus contactos de emergencia.'}
         </p>
       </div>
       <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
@@ -1376,6 +1658,9 @@ function menu(){
    ['dashboard','dashboard','Inicio'],
    ['alertas','alert-triangle','Centro de Alertas'],
    ['fichas','fichas','Fichas médicas'],
+   ['solicitudes_admin','clipboard','Solicitudes alumnos'],
+   ['mensajes_admin','mail','Buzon estudiantes'],
+   ['reportes_admin','info','Reportes de ficha'],
    ['importar','importar','Importar alumnos'],
    ['bitacora','bitacora','Bitácora'],
    ['canalizaciones','canalizaciones','Canalizaciones'],
@@ -1482,6 +1767,144 @@ function alertasView(d){
 }
 
 /* Dashboard Inteligente de Enfermería */
+function solicitudesAdminView(data){
+  const list = data.solicitudes || [];
+  const filter = S.solicitudFilter || '';
+  const filtered = filter ? list.filter(s => s.estado === filter) : list;
+
+  const pills = [
+    ['', `Todas (${list.length})`],
+    ['pendiente', `Pendientes (${list.filter(s=>s.estado==='pendiente').length})`],
+    ['aceptada', `Aceptadas (${list.filter(s=>s.estado==='aceptada').length})`],
+    ['atendida', `Atendidas (${list.filter(s=>s.estado==='atendida').length})`],
+    ['rechazada', `Rechazadas (${list.filter(s=>s.estado==='rechazada').length})`]
+  ].map(([val, lbl]) => `<button type="button" class="filter-pill ${filter===val?'active':''}" data-sol-filter="${val}">${lbl}</button>`).join('');
+
+  const cards = filtered.map(s => `
+    <div class="paper" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+        <div>
+          <span style="font-family:monospace;font-weight:700;color:var(--sea)">${escapeHtml(s.folio)}</span>
+          <strong style="margin-left:10px;color:var(--navy)">${escapeHtml(s.nombre_estudiante||'')}</strong>
+          <small class="muted" style="margin-left:6px">(${escapeHtml(s.matricula||'')})</small>
+        </div>
+        <div>${badgeEstadoSolicitud(s.estado)}</div>
+      </div>
+      <p style="margin:8px 0 4px;font-weight:600;color:var(--navy2)">Motivo: ${escapeHtml(s.motivo)}</p>
+      ${s.detalles ? `<p class="hint" style="margin:0 0 8px">${escapeHtml(s.detalles)}</p>` : ''}
+      <small class="muted">Creada: ${escapeHtml(s.created)} · Actualizada: ${escapeHtml(s.updated)}</small>
+      ${s.observaciones_enfermeria ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Observacion:</b> ${escapeHtml(s.observaciones_enfermeria)}</small></div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <input type="text" class="sol-nota-input" data-sol-nota="${s.id}" placeholder="Nota opcional para el estudiante..." style="flex:1;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
+        ${s.estado==='pendiente'?`<button type="button" class="btn secondary sm" data-sol-action="aceptada" data-sol-id="${s.id}">Aceptar</button>`:''}
+        ${(s.estado==='pendiente'||s.estado==='aceptada')?`<button type="button" class="btn green sm" data-sol-action="atendida" data-sol-id="${s.id}">Marcar atendida</button>`:''}
+        ${(s.estado==='pendiente'||s.estado==='aceptada')?`<button type="button" class="btn outline sm" data-sol-action="rechazada" data-sol-id="${s.id}">Rechazar</button>`:''}
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No hay solicitudes en esta categoria.</div>';
+
+  return adminLayout(`
+    <div class="filter-pills" style="margin-bottom:16px">${pills}</div>
+    ${cards}
+  `, 'Solicitudes de Atencion', 'Solicitudes no urgentes enviadas por estudiantes desde su portal');
+}
+
+function mensajesAdminView(convs, activeConv){
+  const listHtml = (convs || []).map(c => `
+    <button type="button" data-open-conv="${c.student_id}" style="width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:${activeConv?.estudiante?.id===c.student_id?'rgba(40,104,79,0.12)':'var(--paper)'};cursor:pointer">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="color:var(--navy);font-size:0.92rem">${escapeHtml(c.nombre_estudiante)}</strong>
+        ${c.no_leidos > 0 ? `<span style="background:#ef4444;color:#fff;font-size:0.72rem;padding:2px 7px;border-radius:10px">${c.no_leidos}</span>` : ''}
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-top:2px">${escapeHtml(c.matricula)} · ${escapeHtml(c.ultima_fecha)}</div>
+      <div style="font-size:0.82rem;color:var(--navy2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(c.ultimo_mensaje)}</div>
+    </button>
+  `).join('') || '<div class="empty">No hay conversaciones iniciadas por estudiantes.</div>';
+
+  let threadHtml = '<div class="paper"><div class="empty">Selecciona un estudiante de la lista para ver y responder su conversacion.</div></div>';
+  if(activeConv){
+    const msgsHtml = (activeConv.mensajes || []).map(m => {
+      const isNurse = m.sender_role === 'enfermeria';
+      const st = m.estado === 'leido' ? 'Leido' : m.estado === 'recibido' ? 'Recibido' : 'Enviado';
+      return `
+        <div style="display:flex;flex-direction:column;align-items:${isNurse ? 'flex-end' : 'flex-start'};margin-bottom:10px">
+          <div style="max-width:80%;padding:10px 14px;border-radius:12px;background:${isNurse ? 'var(--navy)' : 'var(--bg)'};color:${isNurse ? '#fff' : 'var(--navy)'};border:1px solid var(--line)">
+            <div style="font-size:0.72rem;opacity:0.85;font-weight:700;margin-bottom:3px">${isNurse ? 'Enfermeria' : escapeHtml(activeConv.estudiante.nombre)}</div>
+            <div style="font-size:0.88rem;white-space:pre-wrap">${escapeHtml(m.mensaje)}</div>
+            <div style="font-size:0.7rem;opacity:0.75;margin-top:5px;text-align:right">${escapeHtml(m.fecha)} · ${st}</div>
+          </div>
+        </div>
+      `;
+    }).join('') || '<div class="empty">Sin mensajes aun.</div>';
+
+    threadHtml = `
+      <div class="paper">
+        <div style="border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px">
+          <strong style="color:var(--navy);font-size:1.05rem">${escapeHtml(activeConv.estudiante.nombre)}</strong>
+          <div class="muted" style="font-size:0.82rem">Matricula: ${escapeHtml(activeConv.estudiante.matricula)} · Folio: ${escapeHtml(activeConv.estudiante.folio)}</div>
+        </div>
+        <div style="max-height:380px;overflow-y:auto;margin-bottom:16px">${msgsHtml}</div>
+        <form id="form-responder-mensaje-admin" data-student-id="${activeConv.estudiante.id}">
+          <label class="field">Responder al estudiante
+            <textarea name="mensaje" rows="2" maxlength="1500" required placeholder="Escribe la respuesta administrativa o de orientacion..."></textarea>
+          </label>
+          <div class="actions" style="margin-top:10px">
+            <button type="submit" class="btn green sm">Enviar respuesta</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  return adminLayout(`
+    <div style="display:grid;grid-template-columns:minmax(250px,320px) 1fr;gap:18px;align-items:start">
+      <div>${listHtml}</div>
+      <div>${threadHtml}</div>
+    </div>
+  `, 'Buzon de Estudiantes', 'Mensajes administrativos y de orientacion organizados por alumno');
+}
+
+function reportesAdminView(data){
+  const list = data.reportes || [];
+  const filter = S.reporteFilter || '';
+  const filtered = filter ? list.filter(r => r.estado === filter) : list;
+
+  const pills = [
+    ['', `Todos (${list.length})`],
+    ['recibido', `Recibidos (${list.filter(r=>r.estado==='recibido').length})`],
+    ['en_revision', `En revision (${list.filter(r=>r.estado==='en_revision').length})`],
+    ['resuelto', `Resueltos (${list.filter(r=>r.estado==='resuelto').length})`]
+  ].map(([val, lbl]) => `<button type="button" class="filter-pill ${filter===val?'active':''}" data-rep-filter="${val}">${lbl}</button>`).join('');
+
+  const cards = filtered.map(r => `
+    <div class="paper" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+        <div>
+          <span style="font-family:monospace;font-weight:700;color:var(--sea)">${escapeHtml(r.folio)}</span>
+          <strong style="margin-left:10px;color:var(--navy)">${escapeHtml(r.nombre_estudiante||'')}</strong>
+          <small class="muted" style="margin-left:6px">(${escapeHtml(r.matricula||'')})</small>
+        </div>
+        <div>${badgeEstadoReporte(r.estado)}</div>
+      </div>
+      <div style="font-size:0.84rem;font-weight:700;color:var(--navy2);margin:6px 0 4px">${escapeHtml(labelTipoReporte(r.tipo))}</div>
+      <p style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">${escapeHtml(r.descripcion)}</p>
+      <small class="muted">Reportado: ${escapeHtml(r.created)} · Actualizado: ${escapeHtml(r.updated)}</small>
+      ${r.resolucion_nota ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Nota:</b> ${escapeHtml(r.resolucion_nota)}</small></div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <input type="text" data-rep-nota="${r.id}" placeholder="Nota de resolucion o seguimiento..." style="flex:1;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
+        ${r.estado==='recibido'?`<button type="button" class="btn secondary sm" data-rep-action="en_revision" data-rep-id="${r.id}">Pasar a revision</button>`:''}
+        ${r.estado!=='resuelto'?`<button type="button" class="btn green sm" data-rep-action="resuelto" data-rep-id="${r.id}">Marcar resuelto</button>`:''}
+        <button type="button" class="btn outline sm" data-open="${r.student_id}">Abrir ficha</button>
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No hay reportes en esta categoria.</div>';
+
+  return adminLayout(`
+    <div class="filter-pills" style="margin-bottom:16px">${pills}</div>
+    ${cards}
+  `, 'Reportes de Ficha Medica', 'Incidencias reportadas por estudiantes (sin cambios automaticos)');
+}
+
 function dashboard(d){
   const inv = d.inventario_alertas || {agotados:0, stock_bajo:0, por_caducar:0, caducados:0, total_alertas:0};
   const compPct = d.comparativa_mes_pct ?? 0;
@@ -2229,9 +2652,9 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
    if(!S.studentData){await view('login_estudiante');return}
    if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
    history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=adminLayout('<div class="paper"><p class="muted">Cargando...</p></div>','Mi Perfil de Salud','Expediente clinico');
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando...</p></div>','Mi Perfil de Salud','Expediente clinico');
    try{
-     const data=await api('/api/estudiante/perfil-salud');
+     const data=await studentApi('/api/estudiante/perfil-salud');
      root.innerHTML=portalPerfilSaludView(data);
    }catch(e){root.innerHTML=portalPerfilSaludView(S.studentData);}
    return;
@@ -2241,9 +2664,46 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
    if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
    history.replaceState({},'', '/portal-estudiante');
    try{
-     const data=await api('/api/estudiante/perfil-salud');
+     const data=await studentApi('/api/estudiante/perfil-salud');
      root.innerHTML=portalEmergenciaView(data);
    }catch(e){root.innerHTML=portalEmergenciaView(S.studentData);}
+   return;
+ }
+ if(v==='portal_solicitudes'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando solicitudes...</p></div>','Solicitar Atencion','Registro y seguimiento');
+   try{
+     const data=await studentApi('/api/estudiante/solicitudes');
+     root.innerHTML=portalSolicitudesView(data);
+   }catch(e){parseErr(e);root.innerHTML=portalSolicitudesView({solicitudes:[]});}
+   return;
+ }
+ if(v==='portal_mensajes'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando mensajes...</p></div>','Buzon de Mensajes Seguros','Comunicacion con Enfermeria');
+   try{
+     const data=await studentApi('/api/estudiante/mensajes');
+     if(S.studentData){
+       S.studentData.mensajes_no_leidos=0;
+       try{sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));}catch{}
+     }
+     root.innerHTML=portalMensajesView(data);
+   }catch(e){parseErr(e);root.innerHTML=portalMensajesView({mensajes:[]});}
+   return;
+ }
+ if(v==='portal_reportes'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando reportes...</p></div>','Reportar Problema','Incidencias de ficha medica');
+   try{
+     const data=await studentApi('/api/estudiante/reportes');
+     root.innerHTML=portalReportesView(data);
+   }catch(e){parseErr(e);root.innerHTML=portalReportesView({reportes:[]});}
    return;
  }
  if(!S.user){S.view='login';root.innerHTML=login();checkGoogleAuthConfig();return}
@@ -2265,6 +2725,16 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
   }
   if(v==='contactos'){S.contacts=await api('/api/contactos');html=contactos(S.contacts)}
   if(v==='alertas'){const data=await api('/api/resumen');html=alertasView(data)}
+  if(v==='solicitudes_admin'){const data=await api('/api/enfermeria/solicitudes');S.solicitudesData=data;html=solicitudesAdminView(data)}
+  if(v==='mensajes_admin'){
+    const data=await api('/api/enfermeria/mensajes');
+    S.conversaciones=data.conversaciones||[];
+    if(S.activeConvStudentId){
+      try{S.activeConv=await api(`/api/enfermeria/mensajes/${S.activeConvStudentId}`);}catch{S.activeConv=null;}
+    }else{S.activeConv=null;}
+    html=mensajesAdminView(S.conversaciones, S.activeConv);
+  }
+  if(v==='reportes_admin'){const data=await api('/api/enfermeria/reportes');S.reportesData=data;html=reportesAdminView(data)}
   if(html){root.innerHTML=html;setupSignatures()}
  }catch(e){root.innerHTML=adminLayout(`<section class="paper"><div class="warning-banner">${escapeHtml(e.message)}</div><button class="btn secondary" data-view="dashboard">Volver al inicio</button></section>`,'Error','No se pudo cargar el módulo')}
 }
@@ -2369,6 +2839,58 @@ document.addEventListener('click',async e=>{
      }
      toast('Todos los avisos marcados como leidos.');
      await view('portal_avisos');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const cancelSolBtn=e.target.closest('[data-cancel-solicitud]');
+ if(cancelSolBtn){
+   const id=cancelSolBtn.dataset.cancelSolicitud;
+   try{
+     await studentApi(`/api/estudiante/solicitudes/${id}/cancelar`,{method:'POST'});
+     toast('Solicitud cancelada.');
+     await view('portal_solicitudes');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const solFilterBtn=e.target.closest('[data-sol-filter]');
+ if(solFilterBtn){
+   S.solicitudFilter=solFilterBtn.dataset.solFilter;
+   $('#app').innerHTML=solicitudesAdminView(S.solicitudesData||{solicitudes:[]});
+   return;
+ }
+ const solActionBtn=e.target.closest('[data-sol-action]');
+ if(solActionBtn){
+   const id=solActionBtn.dataset.solId;
+   const estado=solActionBtn.dataset.solAction;
+   const nota=$(`[data-sol-nota="${id}"]`)?.value?.trim()||'';
+   try{
+     await api(`/api/enfermeria/solicitudes/${id}`,{method:'PUT',data:{estado,observaciones_enfermeria:nota}});
+     toast(`Solicitud marcada como ${estado}.`);
+     await view('solicitudes_admin');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const openConvBtn=e.target.closest('[data-open-conv]');
+ if(openConvBtn){
+   S.activeConvStudentId=Number(openConvBtn.dataset.openConv);
+   await view('mensajes_admin');
+   return;
+ }
+ const repFilterBtn=e.target.closest('[data-rep-filter]');
+ if(repFilterBtn){
+   S.reporteFilter=repFilterBtn.dataset.repFilter;
+   $('#app').innerHTML=reportesAdminView(S.reportesData||{reportes:[]});
+   return;
+ }
+ const repActionBtn=e.target.closest('[data-rep-action]');
+ if(repActionBtn){
+   const id=repActionBtn.dataset.repId;
+   const estado=repActionBtn.dataset.repAction;
+   const nota=$(`[data-rep-nota="${id}"]`)?.value?.trim()||'';
+   try{
+     await api(`/api/enfermeria/reportes/${id}`,{method:'PUT',data:{estado,resolucion_nota:nota}});
+     toast(`Reporte actualizado a ${estado}.`);
+     await view('reportes_admin');
    }catch(err){parseErr(err)}
    return;
  }
@@ -2786,6 +3308,61 @@ document.addEventListener('submit',async e=>{
    finally{if(btn)btn.disabled=false}
    return;
  }
+ if(form.id==='form-nueva-solicitud'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const motivo=(form.elements.motivo?.value||'').trim();
+     const detalles=(form.elements.detalles?.value||'').trim();
+     const res=await studentApi('/api/estudiante/solicitudes',{method:'POST',data:{motivo,detalles}});
+     toast(`Solicitud registrada con folio ${res.solicitud?.folio||''}`);
+     await view('portal_solicitudes');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-nuevo-mensaje-estudiante'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const mensaje=(form.elements.mensaje?.value||'').trim();
+     await studentApi('/api/estudiante/mensajes',{method:'POST',data:{mensaje}});
+     toast('Mensaje enviado a Enfermeria.');
+     await view('portal_mensajes');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-nuevo-reporte-ficha'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const tipo=(form.elements.tipo?.value||'').trim();
+     const descripcion=(form.elements.descripcion?.value||'').trim();
+     const res=await studentApi('/api/estudiante/reportes',{method:'POST',data:{tipo,descripcion}});
+     toast(`Ticket generado: ${res.reporte?.folio||''}`);
+     await view('portal_reportes');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-responder-mensaje-admin'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const sid=form.dataset.studentId;
+     const mensaje=(form.elements.mensaje?.value||'').trim();
+     await api(`/api/enfermeria/mensajes/${sid}`,{method:'POST',data:{mensaje}});
+     toast('Respuesta enviada al estudiante.');
+     await view('mensajes_admin');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
  if(!['login-form','student-form','validate-form','student-email-form','bitacora-form','referral-form','inventory-form','contact-form','send-referral-form','edit-fiche-form','form-verificar-consulta','form-cambiar-estado'].includes(form.id))return;e.preventDefault();const btn=form.querySelector('button[type=submit],button:not([type])');if(btn)btn.disabled=true;
  try{
   if(form.id==='form-verificar-consulta'){
@@ -3107,6 +3684,9 @@ document.addEventListener('drop',async e=>{
  else if(path === '/bitacora') { if(S.user) view('bitacora'); else view('login'); }
  else if(path === '/canalizaciones') { if(S.user) view('canalizaciones'); else view('login'); }
  else if(path === '/inventario') { if(S.user) view('inventario'); else view('login'); }
+ else if(path === '/solicitudes_admin') { if(S.user) view('solicitudes_admin'); else view('login'); }
+ else if(path === '/mensajes_admin') { if(S.user) view('mensajes_admin'); else view('login'); }
+ else if(path === '/reportes_admin') { if(S.user) view('reportes_admin'); else view('login'); }
  else if(path === '/enfermeria' || path === '/dashboard') { if(S.user) view('dashboard'); else view('login'); }
  else if(path === '/login') { if(S.user) view('dashboard'); else view('login'); }
  else {
