@@ -17,7 +17,7 @@ load_dotenv()
 
 from . import pdf_templates as pdf, mailer, importer
 from .auth import authenticated, requires_admin, hash_password, check_password, new_login, hash_token, now, naive_utc, COOKIE, COOKIE_SECURE
-from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP
+from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification
 
 STATIC=Path(__file__).resolve().parent/'static'
 PROD=os.getenv('APP_ENV','development')=='production'
@@ -85,6 +85,7 @@ def favicon():return FileResponse(STATIC/'assets/icon-192.png',media_type='image
 @app.get('/canalizaciones')
 @app.get('/inventario')
 @app.get('/contactos')
+@app.get('/portal-estudiante')
 def index():return FileResponse(STATIC/'index.html',headers={'Cache-Control':'no-cache, no-store, must-revalidate'})
 
 def db_session():
@@ -229,7 +230,7 @@ def render_oauth_unauthorized(email: str) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Acceso Denegado · SAMU UTGZ</title>
+  <title>Acceso Denegado - SAMU UTGZ</title>
   <style>
     body {{ margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif; background:#fcf7f7; color:#4d1818; display:flex; align-items:center; justify-content:center; min-height:85vh; }}
     .card {{ max-width:440px; width:100%; background:#fff; border-radius:18px; padding:36px 28px; text-align:center; box-shadow:0 10px 30px rgba(180,40,40,0.08); border:1px solid #f3d4d4; }}
@@ -261,7 +262,7 @@ def render_oauth_error(title: str, detail: str) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Error de Autenticación · SAMU UTGZ</title>
+  <title>Error de Autenticacion - SAMU UTGZ</title>
   <style>
     body {{ margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif; background:#f9f9f9; color:#333; display:flex; align-items:center; justify-content:center; min-height:85vh; }}
     .card {{ max-width:440px; width:100%; background:#fff; border-radius:18px; padding:36px 28px; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,0.06); border:1px solid #e0e0e0; }}
@@ -278,6 +279,165 @@ def render_oauth_error(title: str, detail: str) -> str:
   </div>
 </body>
 </html>"""
+
+def student_access_level(student: Student | None) -> int:
+    """
+    Sistema de acceso progresivo para estudiantes (4 niveles):
+    0: Sin ficha medica
+    1: Ficha registrada sin matricula
+    2: Matricula registrada, ficha pendiente de validacion
+    3: Matricula verificada y ficha validada
+    """
+    if not student:
+        return 0
+    mat = (student.matricula or '').strip()
+    if not mat or mat.lower() in ('pendiente de asignacion', 'pendiente de asignación', 'sin matricula', 'sin matrícula'):
+        return 1
+    if student.estado != 'validada':
+        return 2
+    return 3
+
+def create_student_session(db, student: Student, email: str = None) -> str:
+    session_token = secrets.token_urlsafe(36)
+    token_hash = hashlib.sha256(session_token.encode('ascii')).hexdigest()
+    expires = now() + timedelta(days=7)
+    try:
+        from sqlalchemy import delete
+        db.execute(delete(StudentSession).where(
+            (StudentSession.student_id == student.id) & (StudentSession.expires < now())
+        ))
+    except Exception:
+        pass
+    s_sess = StudentSession(
+        token_hash=token_hash,
+        student_id=student.id,
+        email=email or student.email_verificacion,
+        expires=expires
+    )
+    db.add(s_sess)
+    db.commit()
+    return session_token
+
+def get_student_from_session(db, token: str) -> tuple[Student | None, StudentSession | None]:
+    if not token or not isinstance(token, str):
+        return None, None
+    token_hash = hashlib.sha256(token.strip().encode('ascii')).hexdigest()
+    s_sess = db.scalar(
+        select(StudentSession)
+        .where(StudentSession.token_hash == token_hash, StudentSession.expires >= now())
+    )
+    if not s_sess:
+        return None, None
+    student = db.get(Student, s_sess.student_id)
+    return student, s_sess
+
+def student_session_data(student: Student, session_token: str, db) -> dict:
+    level = student_access_level(student)
+    notifs = db.scalars(
+        select(StudentNotification)
+        .where(StudentNotification.student_id == student.id)
+        .order_by(desc(StudentNotification.created))
+        .limit(20)
+    ).all()
+    if not notifs:
+        if student.created:
+            db.add(StudentNotification(
+                student_id=student.id,
+                tipo='registro',
+                titulo='Ficha medica registrada',
+                mensaje='Tu cuestionario clinico fue recibido con exito en el sistema SAMU.',
+                leido=True,
+                created=student.created
+            ))
+        if getattr(student, 'status_updated', None) and student.estado != 'pendiente_revision':
+            t_map = {
+                'en_revision': ('Expediente en revision medica', 'El personal de Enfermeria se encuentra revisando tus antecedentes de salud.'),
+                'requiere_correccion': ('Indicacion de correccion requerida', getattr(student, 'observaciones_correccion', '') or 'Favor de presentarte en Enfermeria para aclarar datos de contacto.'),
+                'validada': ('Ficha validada exitosamente', 'Tu expediente medico ha sido validado formalmente por Enfermeria.')
+            }
+            if student.estado in t_map:
+                db.add(StudentNotification(
+                    student_id=student.id,
+                    tipo=student.estado,
+                    titulo=t_map[student.estado][0],
+                    mensaje=t_map[student.estado][1],
+                    leido=False,
+                    created=student.status_updated
+                ))
+        db.commit()
+        notifs = db.scalars(
+            select(StudentNotification)
+            .where(StudentNotification.student_id == student.id)
+            .order_by(desc(StudentNotification.created))
+            .limit(20)
+        ).all()
+        
+    avisos_list = [{
+        'id': n.id,
+        'tipo': n.tipo,
+        'titulo': n.titulo,
+        'mensaje': n.mensaje,
+        'leido': n.leido,
+        'fecha': n.created.strftime('%Y-%m-%d %H:%M') if n.created else ''
+    } for n in notifs]
+    
+    no_leidos = sum(1 for n in notifs if not n.leido)
+    
+    if not getattr(student, 'qr_token', None):
+        student.qr_token = secrets.token_urlsafe(24)
+        db.commit()
+
+    estado_normalizado = 'pendiente_revision' if student.estado in ('pendiente', 'pendiente_revision') else student.estado
+
+    modulos = {
+        'registro': True,
+        'campanas': True,
+        'biblioteca': True,
+        'informacion': True,
+        'estado_ficha': level >= 1,
+        'datos_contacto': level >= 1,
+        'avisos': level >= 1,
+        'seguimiento': level >= 2,
+        'credencial_qr': level >= 3
+    }
+
+    explicacion_bloqueo = {
+        'credencial_qr': None if level >= 3 else (
+            'Tu Credencial Digital QR oficial requiere que tu matricula este verificada y tu ficha medica sea validada por el personal de Enfermeria de la UTGZ.' if level == 2 else
+            'Para desbloquear tu Credencial QR, la universidad debe asignar tu matricula institucional y Enfermeria debe validar tu expediente medico.'
+        ),
+        'seguimiento': None if level >= 2 else 'Requiere que tu matricula este registrada en el sistema.'
+    }
+
+    return {
+        'ok': True,
+        'student_id': student.id,
+        'session_token': session_token,
+        'folio': student.folio,
+        'nombre_estudiante': student.nombre_aspirante,
+        'matricula': student.matricula or 'Pendiente de asignacion',
+        'programa_educativo': (student.datos or {}).get('programa_educativo', 'UTGZ'),
+        'estado': estado_normalizado,
+        'observaciones_correccion': getattr(student, 'observaciones_correccion', '') or '',
+        'status_updated': student.status_updated.isoformat() if getattr(student, 'status_updated', None) else (student.created.isoformat() if student.created else None),
+        'qr_token': student.qr_token if level >= 3 else None,
+        'tiene_qr': bool(student.qr_token),
+        'telefono_personal': (student.datos or {}).get('telefono_celular', '') or (student.datos or {}).get('telefono_aspirante', ''),
+        'nombre_contacto_emergencia': (student.datos or {}).get('nombre_padre_tutor', ''),
+        'telefono_contacto_emergencia': (student.datos or {}).get('telefono_padre_tutor', ''),
+        'nivel_acceso': level,
+        'nivel_nombre': {
+            0: 'Sin Ficha Medica',
+            1: 'Ficha Registrada (Sin Matricula)',
+            2: 'Matricula Registrada (En Revision)',
+            3: 'Verificado y Validado'
+        }.get(level, 'Acceso Estudiantil'),
+        'modulos_habilitados': modulos,
+        'explicacion_bloqueo': explicacion_bloqueo,
+        'avisos': avisos_list,
+        'avisos_no_leidos': no_leidos,
+        'created': student.created.isoformat() if student.created else None
+    }
 
 @app.get('/api/auth/google/config')
 def google_auth_config():
@@ -416,48 +576,9 @@ async def google_auth_callback(code: str = None, state: str = None, error: str =
     # Si no es enfermera, verificar si es estudiante con ficha registrada
     student = db.scalar(select(Student).where(Student.email_verificacion == email).order_by(desc(Student.id)))
     if student:
-        # Asegurar que tenga token QR
-        if not getattr(student, 'qr_token', None):
-            student.qr_token = secrets.token_urlsafe(24)
+        session_token = create_student_session(db, student, email)
+        student_data = student_session_data(student, session_token, db)
 
-        estado_normalizado = 'pendiente_revision' if student.estado in ('pendiente', 'pendiente_revision') else student.estado
-
-        avisos = []
-        if student.created:
-            avisos.append({'tipo': 'info', 'titulo': 'Ficha médica registrada', 'mensaje': 'Tu cuestionario clínico fue recibido con éxito en el sistema SAMU.', 'fecha': student.created.strftime('%Y-%m-%d %H:%M')})
-        if getattr(student, 'status_updated', None) and student.estado != 'pendiente_revision':
-            if student.estado == 'en_revision':
-                avisos.append({'tipo': 'proceso', 'titulo': 'Expediente en revisión médica', 'mensaje': 'El personal de Enfermería se encuentra revisando tus antecedentes de salud.', 'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')})
-            elif student.estado == 'requiere_correccion':
-                avisos.append({'tipo': 'alerta', 'titulo': 'Indicación de corrección requerida', 'mensaje': getattr(student, 'observaciones_correccion', '') or 'Favor de presentarte en Enfermería para aclarar datos de contacto.', 'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')})
-            elif student.estado == 'validada':
-                avisos.append({'tipo': 'exito', 'titulo': 'Ficha validada exitosamente', 'mensaje': 'Tu expediente médico ha sido validado formalmente por Enfermería.', 'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')})
-
-        session_token = secrets.token_urlsafe(32)
-        session_hash = hashlib.sha256(session_token.encode()).hexdigest()
-        audit(db, None, f'student_session_{student.id}', session_hash, student.id)
-        db.commit()
-
-        student_data = {
-            'ok': True,
-            'student_id': student.id,
-            'session_token': session_token,
-            'folio': student.folio,
-            'nombre_estudiante': student.nombre_aspirante,
-            'matricula': student.matricula or 'Pendiente de asignación',
-            'programa_educativo': (student.datos or {}).get('programa_educativo', 'UTGZ'),
-            'estado': estado_normalizado,
-            'observaciones_correccion': getattr(student, 'observaciones_correccion', '') or '',
-            'status_updated': student.status_updated.isoformat() if getattr(student, 'status_updated', None) else (student.created.isoformat() if student.created else None),
-            'qr_token': student.qr_token,
-            'telefono_personal': (student.datos or {}).get('telefono_celular', '') or (student.datos or {}).get('telefono_aspirante', ''),
-            'nombre_contacto_emergencia': (student.datos or {}).get('nombre_padre_tutor', ''),
-            'telefono_contacto_emergencia': (student.datos or {}).get('telefono_padre_tutor', ''),
-            'avisos': avisos,
-            'created': student.created.isoformat() if student.created else None
-        }
-
-        import json as _json
         exchange_token = secrets.token_urlsafe(36)
         state_data['status'] = 'authenticated'
         state_data['exchange_token'] = exchange_token
@@ -468,7 +589,7 @@ async def google_auth_callback(code: str = None, state: str = None, error: str =
         audit(db, None, 'login_google_estudiante', hashlib.sha256(email.encode()).hexdigest(), student.id)
         db.commit()
 
-        return Response(content=render_oauth_success(student.nombre_aspirante or user_name, exchange_token, '/consultar-estado', 'Ver mi Credencial Digital'), media_type='text/html')
+        return Response(content=render_oauth_success(student.nombre_aspirante or user_name, exchange_token, '/portal-estudiante', 'Entrar a mi Portal Estudiantil'), media_type='text/html')
 
     # No es enfermera ni estudiante registrado
     audit(db, None, 'oauth_login_rechazado', hashlib.sha256(email.encode()).hexdigest(), None)
@@ -1144,6 +1265,26 @@ def update_ficha_estado(ident:int,d:dict,current=Depends(authenticated),db=Depen
         a.validated=now()
         a.validated_by=current[0].id
     audit(db,current[0].id,f'cambio_estado_{nuevo_estado}','fichas_medicas',a.id)
+
+    titulos = {
+        'en_revision': 'Expediente en revision medica',
+        'requiere_correccion': 'Indicacion de correccion requerida',
+        'validada': 'Ficha validada exitosamente',
+        'pendiente_revision': 'Ficha medica en espera'
+    }
+    mensajes = {
+        'en_revision': 'El personal de Enfermeria se encuentra revisando tus antecedentes de salud.',
+        'requiere_correccion': observaciones or 'Favor de presentarte en Enfermeria para aclarar datos de contacto.',
+        'validada': 'Tu expediente medico ha sido validado formalmente por Enfermeria.',
+        'pendiente_revision': 'Tu ficha medica esta registrada y pendiente de revision.'
+    }
+    db.add(StudentNotification(
+        student_id=a.id,
+        tipo=nuevo_estado,
+        titulo=titulos.get(nuevo_estado, 'Actualizacion de estado'),
+        mensaje=mensajes.get(nuevo_estado, 'El estado de tu ficha medica ha cambiado.'),
+        leido=False
+    ))
     db.commit()
     return {'ok':True,'estado':a.estado,'observaciones':a.observaciones_correccion,'status_updated':a.status_updated.isoformat()}
 
@@ -1180,8 +1321,202 @@ def scan_qr_token(token:str,current=Depends(authenticated),db=Depends(db_session
         }
     }
 
+def student_auth_dependency(request: Request, db=Depends(db_session)) -> tuple[Student, StudentSession]:
+    auth = request.headers.get('Authorization', '')
+    token = ''
+    if auth.startswith('Bearer '):
+        token = auth[7:].strip()
+    if not token:
+        token = request.query_params.get('token', '').strip()
+    if not token:
+        token = request.cookies.get('samu_student_token', '').strip()
+    student, s_sess = get_student_from_session(db, token)
+    if not student or not s_sess:
+        bad('Sesion de estudiante no valida o expirada. Por favor ingresa nuevamente.', 401)
+    return student, s_sess
+
+@app.post('/api/estudiante/otp/enviar')
+def student_otp_enviar(d: dict, request: Request, db=Depends(db_session)):
+    correo = valid_email(clean(d, 'correo', True, 254))
+    
+    recent_otps = db.scalar(select(func.count(EmailOTP.id)).where(
+        EmailOTP.email == correo,
+        EmailOTP.created >= now() - timedelta(minutes=15)
+    )) or 0
+    if recent_otps >= 5:
+        bad('Demasiados codigos solicitados. Por favor espera 15 minutos.', 429)
+        
+    student = db.scalar(select(Student).where(Student.email_verificacion == correo).order_by(desc(Student.id)))
+    
+    codigo = f"{secrets.randbelow(900000) + 100000}"
+    code_hash = hashlib.sha256(codigo.encode()).hexdigest()
+    expires = now() + timedelta(minutes=15)
+    
+    db.add(EmailOTP(
+        email=correo,
+        code_hash=code_hash,
+        expires=expires,
+        attempts=0,
+        consumed=False
+    ))
+    db.commit()
+    
+    nombre = student.nombre_aspirante if student else 'Estudiante'
+    cuerpo = f"""Hola {nombre},
+
+Tu codigo temporal de acceso al Portal Estudiantil SAMU UTGZ es:
+
+{codigo}
+
+Este codigo es valido durante 15 minutos. No lo compartas con nadie.
+
+Sistema de Atencion Medica Universitaria - UTGZ"""
+
+    try:
+        mailer.send_mail(to=correo, subject=f"Codigo de acceso SAMU UTGZ: {codigo}", body=cuerpo)
+    except Exception:
+        if PROD:
+            bad('No se pudo enviar el correo de verificacion. Contacta a Soporte o Enfermeria.', 500)
+            
+    return {
+        'ok': True,
+        'mensaje': 'Codigo de verificacion enviado a tu correo institucional.',
+        'tiene_ficha': bool(student),
+        'correo': correo
+    }
+
+@app.post('/api/estudiante/otp/verificar')
+def student_otp_verificar(d: dict, response: Response, db=Depends(db_session)):
+    correo = valid_email(clean(d, 'correo', True, 254))
+    codigo = clean(d, 'codigo', True, 10).strip()
+    
+    otp = db.scalar(select(EmailOTP).where(
+        EmailOTP.email == correo,
+        EmailOTP.consumed == False
+    ).order_by(desc(EmailOTP.created)))
+    
+    if not otp or naive_utc(otp.expires) < now():
+        bad('El codigo de verificacion ha expirado o no es valido.', 400)
+    if otp.attempts >= 5:
+        bad('Demasiados intentos fallidos. Solicita un nuevo codigo.', 429)
+        
+    expected_hash = hashlib.sha256(codigo.encode()).hexdigest()
+    if not secrets.compare_digest(otp.code_hash, expected_hash):
+        otp.attempts += 1
+        db.commit()
+        bad('Codigo de verificacion incorrecto.', 400)
+        
+    otp.consumed = True
+    db.commit()
+    
+    student = db.scalar(select(Student).where(Student.email_verificacion == correo).order_by(desc(Student.id)))
+    if not student:
+        return {
+            'ok': True,
+            'nivel_acceso': 0,
+            'nivel_nombre': 'Sin Ficha Medica',
+            'correo': correo,
+            'mensaje': 'No se encontro una ficha medica con este correo. Puedes registrar tu nueva ficha medica.',
+            'modulos_habilitados': {
+                'registro': True,
+                'campanas': True,
+                'biblioteca': True,
+                'informacion': True,
+                'estado_ficha': False,
+                'datos_contacto': False,
+                'avisos': False,
+                'seguimiento': False,
+                'credencial_qr': False
+            }
+        }
+        
+    session_token = create_student_session(db, student, correo)
+    response.set_cookie(
+        key='samu_student_token',
+        value=session_token,
+        max_age=7*24*3600,
+        httponly=True,
+        samesite='lax',
+        secure=COOKIE_SECURE
+    )
+    return student_session_data(student, session_token, db)
+
+@app.get('/api/estudiante/perfil')
+def student_perfil(request: Request, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, s_sess = auth
+    token = request.headers.get('Authorization', '').replace('Bearer ', '').strip() or request.cookies.get('samu_student_token', '')
+    return student_session_data(student, token, db)
+
+@app.post('/api/estudiante/avisos/{aviso_id}/leer')
+def student_aviso_leer(aviso_id: int, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    aviso = db.scalar(select(StudentNotification).where(
+        StudentNotification.id == aviso_id,
+        StudentNotification.student_id == student.id
+    ))
+    if not aviso:
+        bad('Aviso no encontrado.', 404)
+    aviso.leido = True
+    db.commit()
+    return {'ok': True}
+
+@app.post('/api/estudiante/avisos/leer-todos')
+def student_avisos_leer_todos(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    from sqlalchemy import update
+    db.execute(
+        update(StudentNotification)
+        .where(StudentNotification.student_id == student.id, StudentNotification.leido == False)
+        .values(leido=True)
+    )
+    db.commit()
+    return {'ok': True}
+
+@app.put('/api/estudiante/datos-contacto')
+def student_actualizar_contacto(d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    level = student_access_level(student)
+    if level < 1:
+        bad('Se requiere una ficha medica registrada para actualizar contactos.', 403)
+        
+    tel_personal = clean(d, 'telefono_personal', False, 40)
+    nombre_contacto = clean(d, 'nombre_contacto_emergencia', True, 200)
+    tel_contacto = clean(d, 'telefono_contacto_emergencia', True, 40)
+    
+    datos = dict(student.datos or {})
+    datos['telefono_celular'] = tel_personal
+    datos['telefono_aspirante'] = tel_personal
+    datos['nombre_padre_tutor'] = nombre_contacto
+    datos['telefono_padre_tutor'] = tel_contacto
+    student.datos = datos
+    audit(db, None, 'estudiante_actualizo_contacto', 'fichas_medicas', student.id)
+    db.commit()
+    return {'ok': True, 'mensaje': 'Datos de contacto de emergencia actualizados con exito.'}
+
+@app.get('/api/estudiante/nivel-acceso')
+def student_nivel_acceso(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency)):
+    student, _ = auth
+    level = student_access_level(student)
+    return {
+        'nivel': level,
+        'nombre': {
+            0: 'Sin Ficha Medica',
+            1: 'Ficha Registrada (Sin Matricula)',
+            2: 'Matricula Registrada (En Revision)',
+            3: 'Verificado y Validado'
+        }.get(level, 'Acceso Estudiantil')
+    }
+
+@app.post('/api/estudiante/logout')
+def student_logout(response: Response, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, s_sess = auth
+    db.delete(s_sess)
+    db.commit()
+    response.delete_cookie('samu_student_token')
+    return {'ok': True}
+
 @app.post('/api/alumnos/consultar-estado')
-def consultar_estado_alumno(d:dict,db=Depends(db_session)):
+def consultar_estado_alumno(d:dict,response:Response,db=Depends(db_session)):
     correo = valid_email(clean(d, 'correo', True, 254))
     codigo_verif = clean(d, 'codigo_verificacion', True, 10).strip()
     
@@ -1208,71 +1543,16 @@ def consultar_estado_alumno(d:dict,db=Depends(db_session)):
     if not student:
         bad('No se encontró ninguna ficha médica registrada con este correo electrónico.', 404)
         
-    # Asegurar que tenga token de QR único
-    if not getattr(student, 'qr_token', None):
-        student.qr_token = secrets.token_urlsafe(24)
-        db.commit()
-        
-    estado_normalizado = 'pendiente_revision' if student.estado in ('pendiente', 'pendiente_revision') else student.estado
-    
-    # Construcción de avisos para el estudiante según el historial de la ficha
-    avisos = []
-    if student.created:
-        avisos.append({
-            'tipo': 'info',
-            'titulo': 'Ficha médica registrada',
-            'mensaje': 'Tu cuestionario clínico fue recibido con éxito en el sistema SAMU.',
-            'fecha': student.created.strftime('%Y-%m-%d %H:%M')
-        })
-    if student.status_updated and student.estado != 'pendiente_revision':
-        if student.estado == 'en_revision':
-            avisos.append({
-                'tipo': 'proceso',
-                'titulo': 'Expediente en revisión médica',
-                'mensaje': 'El personal de Enfermería se encuentra revisando tus antecedentes de salud.',
-                'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')
-            })
-        elif student.estado == 'requiere_correccion':
-            avisos.append({
-                'tipo': 'alerta',
-                'titulo': 'Indicación de corrección requerida',
-                'mensaje': student.observaciones_correccion or 'Favor de presentarte en Enfermería para aclarar datos de contacto.',
-                'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')
-            })
-        elif student.estado == 'validada':
-            avisos.append({
-                'tipo': 'exito',
-                'titulo': 'Ficha validada exitosamente',
-                'mensaje': 'Tu expediente médico ha sido validado formalmente por Enfermería.',
-                'fecha': student.status_updated.strftime('%Y-%m-%d %H:%M')
-            })
-
-    # Token temporal de sesión para permitir actualización segura de datos de contacto
-    session_token = secrets.token_urlsafe(32)
-    session_hash = hashlib.sha256(session_token.encode()).hexdigest()
-    # Guardamos token efímero en auditoría temporal
-    audit(db, None, f'student_session_{student.id}', session_hash, student.id)
-    db.commit()
-
-    # IMPORTANTE POR SEGURIDAD: La credencial/estado NO devuelve datos médicos sensibles (NSS, alergias, tipo de sangre, padecimientos)
-    return {
-        'ok': True,
-        'student_id': student.id,
-        'session_token': session_token,
-        'folio': student.folio,
-        'nombre_estudiante': student.nombre_aspirante,
-        'matricula': student.matricula or 'Pendiente de asignación',
-        'programa_educativo': (student.datos or {}).get('programa_educativo', 'UTGZ'),
-        'estado': estado_normalizado,
-        'observaciones_correccion': getattr(student, 'observaciones_correccion', '') or '',
-        'status_updated': student.status_updated.isoformat() if getattr(student, 'status_updated', None) else (student.created.isoformat() if student.created else None),
-        'qr_token': student.qr_token,
-        'telefono_personal': (student.datos or {}).get('telefono_celular', '') or (student.datos or {}).get('telefono_aspirante', ''),
-        'nombre_contacto_emergencia': (student.datos or {}).get('nombre_padre_tutor', ''),
-        'telefono_contacto_emergencia': (student.datos or {}).get('telefono_padre_tutor', ''),
-        'avisos': avisos,
-        'created': student.created.isoformat() if student.created else None
-    }
+    session_token = create_student_session(db, student, correo)
+    response.set_cookie(
+        key='samu_student_token',
+        value=session_token,
+        max_age=7*24*3600,
+        httponly=True,
+        samesite='lax',
+        secure=COOKIE_SECURE
+    )
+    return student_session_data(student, session_token, db)
 
 @app.post('/api/alumnos/actualizar-datos')
 def actualizar_datos_estudiante(d:dict,db=Depends(db_session)):
@@ -1320,6 +1600,13 @@ def validate_ficha(ident:int,d:dict,current=Depends(authenticated),db=Depends(db
     a.foto=photograph(d.get('foto',''))
     a.estado='validada';a.validated=now();a.validated_by=current[0].id
     audit(db,current[0].id,'validar_ficha','fichas_medicas',a.id)
+    db.add(StudentNotification(
+        student_id=a.id,
+        tipo='validada',
+        titulo='Ficha validada exitosamente',
+        mensaje='Tu expediente medico ha sido validado formalmente por Enfermeria. Tu Credencial QR institucional esta activa.',
+        leido=False
+    ))
     try:db.commit()
     except IntegrityError:db.rollback();bad('Matrícula ya utilizada en otra ficha.',409)
     return {'ok':True}
@@ -1349,6 +1636,14 @@ def update_ficha_completa(ident:int,d:dict,current=Depends(authenticated),db=Dep
             nueva_mat=nueva_mat[:40]
             otro=db.scalar(select(Student).where(Student.matricula==nueva_mat,Student.id!=a.id))
             if otro:bad(f'La matrícula {nueva_mat} ya está registrada en otra ficha.',409)
+            if not a.matricula and nueva_mat:
+                db.add(StudentNotification(
+                    student_id=a.id,
+                    tipo='matricula_vinculada',
+                    titulo='Matricula vinculada',
+                    mensaje=f'Se ha vinculado tu matricula institucional {nueva_mat} a tu ficha medica en SAMU.',
+                    leido=False
+                ))
             a.matricula=nueva_mat
         else:
             if a.estado=='validada':bad('Un expediente validado debe conservar su matrícula.',400)

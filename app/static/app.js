@@ -6,6 +6,9 @@ const S={
   view:location.pathname==='/alumno'?'alumno':'inicio',
   user:null,
   csrf:'',
+  studentData:null,
+  studentToken:null,
+  portalTab:'inicio',
   step:0,
   draft:{},
   catalogs:null,
@@ -83,6 +86,22 @@ function icon(name, size=18, cls=''){
       return `<svg ${p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
     case 'google':
       return `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.03h3.88c2.27-2.09 3.665-5.17 3.665-9.12z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.03c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.13C3.27 21.44 7.35 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.29c-.25-.72-.38-1.49-.38-2.29s.13-1.57.38-2.29V6.57H1.25C.45 8.16 0 9.98 0 12s.45 3.84 1.25 5.43l4.03-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.35 0 3.27 2.56 1.25 6.57l4.03 3.14c.95-2.83 3.6-4.96 6.72-4.96z"/></svg>`;
+    case 'lock':
+      return `<svg ${p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+    case 'unlock':
+      return `<svg ${p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
+    case 'bell':
+      return `<svg ${p}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+    case 'shield':
+      return `<svg ${p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+    case 'heart':
+      return `<svg ${p}><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+    case 'book':
+      return `<svg ${p}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+    case 'phone':
+      return `<svg ${p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+    case 'qr':
+      return `<svg ${p}><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`;
     default:
       return '';
   }
@@ -255,6 +274,7 @@ async function api(path,{method='GET',data,headers={},body=null}={}){
  if(data!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(data)}
  else if(body!==null){opts.body=body}
  if(!['GET','HEAD'].includes(method)&&S.csrf)opts.headers['X-CSRF-Token']=S.csrf;
+ if(S.studentToken&&!opts.headers['Authorization'])opts.headers['Authorization']='Bearer '+S.studentToken;
  let res;
  try{
    res=await fetch(path,opts);
@@ -287,18 +307,477 @@ function checksWithSelected(name,options,selected=[]){return `<div class="checks
 function sig(name,label){return `<label class="field full">${escapeHtml(label)}</label><div class="sig-box full" data-signature="${name}"><canvas width="900" height="200" role="img" aria-label="Área para firmar con dedo o mouse"></canvas><div class="sig-actions"><small>Firma aquí con el dedo, lápiz o mouse</small><button class="link-button" type="button" data-clear="${name}">Borrar firma</button></div></div>`}
 function obj(form){const data={};for(const [k,v] of new FormData(form)){if(data[k]!==undefined){if(!Array.isArray(data[k]))data[k]=[data[k]];data[k].push(v)}else data[k]=v}return data}
 function parseErr(e){toast(e.message||'Error inesperado',true)}
-function frame(content,inner=false){if(inner)return `<header class="hero-header"><a href="/" class="brand" data-view="${S.user?'dashboard':'inicio'}"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Atención Médica Universitaria</small></span></a><div class="header-actions">${themeToggle()}<button class="btn secondary sm" data-view="consultar_estado">Estado / Credencial QR</button><button class="btn secondary sm" data-view="alumno">Ficha médica</button>${S.user?`<button class="btn primary sm" data-view="dashboard">Panel Enfermería</button>`:`<button class="btn primary sm" data-view="login">Enfermería</button>`}</div></header>${content}`;return content}
+function frame(content,inner=false){
+  if(inner){
+    const studentBtn = S.studentData
+      ? `<button class="btn secondary sm" data-view="portal_inicio">Portal Estudiantil</button>`
+      : `<button class="btn secondary sm" data-view="login_estudiante">Portal Alumno</button>`;
+    const nurseBtn = S.user
+      ? `<button class="btn primary sm" data-view="dashboard">Panel Enfermeria</button>`
+      : `<button class="btn primary sm" data-view="login">Enfermeria</button>`;
+    return `<header class="hero-header">
+      <a href="/" class="brand" data-view="inicio">
+        <img src="${logo}" alt="Samu">
+        <span><strong>SAMU</strong><small>Atencion Medica Universitaria</small></span>
+      </a>
+      <div class="header-actions">
+        ${themeToggle()}
+        ${studentBtn}
+        <button class="btn secondary sm" data-view="alumno">Ficha medica</button>
+        ${nurseBtn}
+      </div>
+    </header>${content}`;
+  }
+  return content;
+}
+
+/* === PORTAL ESTUDIANTIL Y ACCESO PROGRESIVO === */
+function studentMenu(){
+  const s = S.studentData || {};
+  const level = s.nivel_acceso || 0;
+  const avisosCount = s.avisos_no_leidos || 0;
+  const entries = [
+    ['portal_inicio', 'home', 'Mi Expediente', true],
+    ['portal_credencial', 'qr', 'Credencial QR', level >= 3],
+    ['portal_avisos', 'bell', `Avisos ${avisosCount > 0 ? `<span class="badge-count" style="background:#ef4444;color:#fff;font-size:0.75rem;padding:2px 7px;border-radius:10px;margin-left:6px">${avisosCount}</span>` : ''}`, level >= 1],
+    ['portal_contacto', 'phone', 'Mis Contactos', level >= 1],
+    ['portal_campanas', 'heart', 'Campanas de Salud', true],
+    ['portal_biblioteca', 'book', 'Biblioteca Medica', true]
+  ];
+  return `<aside class="sidebar">
+    <a class="brand" href="/portal-estudiante" data-view="portal_inicio">
+      <img src="${logo}" alt="Samu">
+      <span><strong>SAMU</strong><small>Portal Estudiantil</small></span>
+    </a>
+    <div style="padding:12px 14px;margin-bottom:12px;background:rgba(40,104,79,0.08);border-radius:12px">
+      <div style="font-size:0.72rem;font-weight:700;color:var(--sea);text-transform:uppercase;letter-spacing:0.5px">Nivel de Acceso</div>
+      <div style="font-size:0.86rem;font-weight:700;color:var(--navy);margin-top:2px">${escapeHtml(s.nivel_nombre || 'Acceso Estudiantil')}</div>
+    </div>
+    <nav class="side-menu">
+      ${entries.map(([id, iconName, label, unlocked]) => `
+        <button data-view="${id}" class="${S.view === id ? 'active' : ''}">
+          <span class="nav-icon" aria-hidden="true">${icon(unlocked ? iconName : 'lock', 18)}</span>
+          <span>${label}</span>
+          ${!unlocked ? `<span style="margin-left:auto;opacity:0.6">${icon('lock', 13)}</span>` : ''}
+        </button>
+      `).join('')}
+      <button id="btn-student-logout" style="margin-top:14px;color:#b91c1c">
+        <span class="nav-icon" aria-hidden="true">${icon('logout', 18)}</span>Cerrar sesion
+      </button>
+    </nav>
+    <div class="side-footer">Portal del Estudiante UTGZ. Sesion protegida.</div>
+  </aside>`;
+}
+
+function studentPortalLayout(content, title, sub){
+  const s = S.studentData || {};
+  return `<div class="shell">
+    ${studentMenu()}
+    <main class="workarea">
+      <div class="topline">
+        <div>
+          <h1>${escapeHtml(title)}</h1>
+          <p>${escapeHtml(sub)}</p>
+        </div>
+        <div class="topline-actions">
+          ${themeToggle()}
+          <span class="user-pill" style="background:var(--sea);color:#fff">${escapeHtml(s.nombre_estudiante || 'Estudiante')}</span>
+        </div>
+      </div>
+      ${content}
+    </main>
+  </div>`;
+}
+
+function loginEstudianteView(){
+  return frame(`
+    <main class="hero" style="max-width:980px;margin:24px auto;padding:20px 16px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start">
+        <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 8px 24px rgba(40,104,79,0.06)">
+          <span class="eyebrow">Portal Estudiantil · UTGZ</span>
+          <h2 style="margin:6px 0 10px;color:var(--navy)">Ingreso para Estudiantes</h2>
+          <p class="muted" style="margin:0 0 20px;font-size:0.92rem">
+            Accede con Google o con tu correo registrado para consultar tu Credencial Digital QR, estatus de ficha clinica y avisos.
+          </p>
+
+          <div style="margin-bottom:22px;padding:18px;border:1.5px solid rgba(40,104,79,0.25);border-radius:14px;background:rgba(40,104,79,0.03)">
+            <strong style="display:block;margin-bottom:6px;color:var(--navy);font-size:0.95rem">Opcion 1: Acceso rapido con Google</strong>
+            <p class="hint" style="margin:0 0 12px">Si utilizaste tu cuenta institucional o de Google en tu ficha medica:</p>
+            <button type="button" id="btn-google-login" class="btn-google" style="justify-content:center;width:100%">
+              ${icon('google',20)}<span>Continuar con Google (Estudiante)</span>
+            </button>
+          </div>
+
+          <div class="login-divider">
+            <span>o ingresar con codigo por correo</span>
+          </div>
+
+          <div id="box-student-otp-request">
+            <form id="form-student-otp-request">
+              <div class="form-grid" style="grid-template-columns:1fr">
+                <label class="field">Correo electronico registrado
+                  <input type="email" id="input-student-otp-email" placeholder="ejemplo@utgz.edu.mx" required>
+                </label>
+              </div>
+              <div class="actions" style="margin-top:14px">
+                <button type="submit" class="btn primary" id="btn-student-send-otp">Enviar codigo a mi correo</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="box-student-otp-verify" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:16px">
+            <form id="form-student-otp-verify">
+              <div class="form-grid" style="grid-template-columns:1fr">
+                <label class="field">Codigo temporal de 6 digitos
+                  <input type="text" id="input-student-otp-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" required>
+                </label>
+              </div>
+              <div class="actions" style="margin-top:14px">
+                <button type="submit" class="btn green" id="btn-student-verify-otp">Entrar a mi Portal Estudiantil</button>
+                <button type="button" class="btn secondary sm" id="btn-student-retry-email">Cambiar correo</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between;height:100%">
+          <div>
+            <span class="eyebrow">Aspirantes y Nuevo Ingreso</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">¿Aun no tienes Ficha Medica?</h3>
+            <p class="muted" style="margin:0 0 16px;font-size:0.92rem">
+              Todos los estudiantes de nuevo ingreso deben completar su cuestionario clinico. El proceso es 100% digital y no requiere tener matricula aun.
+            </p>
+            <div style="padding:16px;border-radius:12px;background:var(--paper);border:1px solid var(--line);margin-bottom:20px">
+              <h4 style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">Sistema de Acceso Progresivo:</h4>
+              <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--navy2);line-height:1.6">
+                <li><b>Nivel 0:</b> Sin ficha (registro y campanas abiertas)</li>
+                <li><b>Nivel 1:</b> Ficha registrada (folio oficial y avisos)</li>
+                <li><b>Nivel 2:</b> Matricula vinculada (seguimiento en vivo)</li>
+                <li><b>Nivel 3:</b> Validado por Enfermeria (Credencial QR activa)</li>
+              </ul>
+            </div>
+          </div>
+          <div class="actions" style="flex-direction:column;gap:10px">
+            <button class="btn secondary" data-view="alumno" style="justify-content:center">
+              ${icon('fichas', 16)} Llenar nueva ficha medica
+            </button>
+            <button class="btn outline sm" data-view="inicio" style="justify-content:center">
+              Volver a seleccion de usuario
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  `, true);
+}
+
+function portalInicioView(data){
+  const level = data.nivel_acceso || 0;
+  const progressPercent = level === 3 ? 100 : level === 2 ? 66 : level === 1 ? 33 : 0;
+
+  return studentPortalLayout(`
+    <div style="display:grid;gap:20px;max-width:1000px">
+      <section class="paper" style="border-left:5px solid var(--sea);padding:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+          <div>
+            <span class="eyebrow">Estado de Acceso del Alumno</span>
+            <h2 style="margin:4px 0 0;color:var(--navy)">${escapeHtml(data.nivel_nombre || 'Nivel de Acceso')}</h2>
+          </div>
+          <div>
+            ${badgeEstadoFicha(data.estado)}
+          </div>
+        </div>
+
+        <div style="background:var(--line);border-radius:10px;height:12px;overflow:hidden;margin:12px 0 8px">
+          <div style="background:var(--sea);height:100%;width:${progressPercent}%;transition:width 0.4s ease"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--muted)">
+          <span>Paso 1: Ficha registrada</span>
+          <span>Paso 2: Matricula asignada</span>
+          <span>Paso 3: Validacion formal</span>
+        </div>
+      </section>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px">
+        <div class="paper" style="margin:0">
+          <span class="eyebrow">Datos Academicos</span>
+          <h3 style="margin:6px 0 10px;color:var(--navy)">${escapeHtml(data.nombre_estudiante)}</h3>
+          <p style="margin:0 0 6px;font-size:0.9rem"><b>Matricula:</b> ${escapeHtml(data.matricula)}</p>
+          <p style="margin:0 0 6px;font-size:0.9rem"><b>Folio SAMU:</b> <span style="font-family:monospace">${escapeHtml(data.folio)}</span></p>
+          <p style="margin:0 0 6px;font-size:0.85rem;color:var(--navy2)"><b>Programa:</b> ${escapeHtml(data.programa_educativo)}</p>
+          <div style="margin-top:14px">
+            <button class="btn secondary sm" data-view="portal_contacto">Ver / Actualizar contactos</button>
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Credencial Digital QR</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">
+              ${level >= 3 ? 'Credencial Activa' : 'Credencial Protegida'}
+            </h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 3 
+                ? 'Tu credencial QR oficial esta activa para ser presentada en consultorio al recibir atencion medica.' 
+                : 'Se desbloqueara automaticamente en cuanto Enfermeria valide tu expediente.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 3 ? `
+              <button class="btn green sm" data-view="portal_credencial">Ver mi Credencial Digital QR</button>
+            ` : `
+              <button class="btn outline sm" data-view="portal_credencial">
+                ${icon('lock', 14)} Consultar requisitos de desbloqueo
+              </button>
+            `}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Comunicaciones</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">
+              Avisos de Enfermeria (${data.avisos_no_leidos || 0} nuevos)
+            </h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${(data.avisos && data.avisos.length > 0) 
+                ? escapeHtml(data.avisos[0].titulo) 
+                : 'No tienes avisos administrativos pendientes.'}
+            </p>
+          </div>
+          <div>
+            <button class="btn secondary sm" data-view="portal_avisos">Ver Centro de Avisos</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `, 'Mi Portal Estudiantil', 'Resumen general de expediente y servicios de salud');
+}
+
+function portalCredencialView(data){
+  const level = data.nivel_acceso || 0;
+  if(level < 3){
+    return studentPortalLayout(`
+      <div style="max-width:680px;margin:20px auto">
+        <section class="paper" style="text-align:center;padding:36px 24px;border:2px dashed var(--line);border-radius:22px">
+          <div style="width:64px;height:64px;border-radius:50%;background:rgba(234,179,8,0.15);color:#ca8a04;display:inline-flex;align-items:center;justify-content:center;margin-bottom:18px">
+            ${icon('lock', 32)}
+          </div>
+          <span class="eyebrow">Acceso Progresivo SAMU</span>
+          <h2 style="margin:6px 0 10px;color:var(--navy)">Credencial Digital QR Protegida</h2>
+          <p class="muted" style="max-width:500px;margin:0 auto 24px;font-size:0.95rem;line-height:1.5">
+            ${escapeHtml(data.explicacion_bloqueo?.credencial_qr || 'Tu Credencial Digital QR oficial requiere que tu matricula este verificada y tu ficha medica sea validada por el personal de Enfermeria.')}
+          </p>
+
+          <div style="background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;text-align:left;max-width:480px;margin:0 auto 24px">
+            <h4 style="margin:0 0 12px;font-size:0.9rem;color:var(--navy)">Requisitos para desbloqueo:</h4>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+              <span class="status-dot ${data.matricula && !data.matricula.includes('Pendiente') ? 'green' : 'red'}"></span>
+              <span style="font-size:0.88rem;color:var(--navy2)">
+                Matricula universitaria asignada: <b>${escapeHtml(data.matricula || 'Pendiente')}</b>
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span class="status-dot ${data.estado === 'validada' ? 'green' : 'yellow'}"></span>
+              <span style="font-size:0.88rem;color:var(--navy2)">
+                Revision clinica de Enfermeria: <b>${badgeEstadoFicha(data.estado)}</b>
+              </span>
+            </div>
+          </div>
+
+          <div class="actions" style="justify-content:center;gap:12px">
+            <button class="btn secondary sm" data-view="portal_inicio">Volver al inicio</button>
+            <button class="btn outline sm" data-view="portal_avisos">Ver avisos de Enfermeria</button>
+          </div>
+        </section>
+      </div>
+    `, 'Credencial Digital QR', 'Identificador institucional de atencion medica');
+  }
+
+  return studentPortalLayout(`
+    <div style="max-width:680px;margin:10px auto">
+      <section class="paper" style="border:2px solid #28684f;border-radius:24px;overflow:hidden;box-shadow:0 12px 36px rgba(40,104,79,0.12);background:linear-gradient(180deg,#ffffff 0%,#f7faf8 100%)">
+        <div style="background:var(--navy);color:#fff;padding:20px;display:flex;align-items:center;justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:12px">
+            <img src="${logo}" style="width:48px;height:48px;background:#fff;border-radius:50%;padding:4px" alt="SAMU">
+            <div>
+              <h3 style="color:#fff;margin:0;font-size:1.15rem;letter-spacing:0.5px">CREDENCIAL DIGITAL SAMU</h3>
+              <span style="font-size:0.75rem;color:#b4d2bf;text-transform:uppercase">Universidad Tecnologica de Gutierrez Zamora</span>
+            </div>
+          </div>
+          <div>
+            ${badgeEstadoFicha(data.estado)}
+          </div>
+        </div>
+
+        <div style="padding:28px 24px;text-align:center">
+          <h2 style="font-size:1.45rem;color:var(--navy2);margin:0 0 6px">${escapeHtml(data.nombre_estudiante)}</h2>
+          <p class="muted" style="margin:0 0 16px;font-size:0.92rem">
+            Matricula: <b>${escapeHtml(data.matricula)}</b> · Folio: <span style="font-family:monospace">${escapeHtml(data.folio)}</span>
+          </p>
+          <span class="chip" style="display:inline-block;margin-bottom:20px">${escapeHtml(data.programa_educativo)}</span>
+
+          <div style="background:#fff;border:1.5px dashed var(--line);border-radius:18px;padding:20px;display:inline-block;margin:10px auto;box-shadow:0 4px 15px rgba(0,0,0,0.04)">
+            <div id="qrcode-container" style="display:flex;justify-content:center;margin:0 auto"></div>
+            <small style="display:block;margin-top:10px;color:var(--muted);font-size:0.75rem">Identificador seguro: ${escapeHtml(data.qr_token)}</small>
+          </div>
+
+          <p class="hint" style="max-width:440px;margin:18px auto 0;line-height:1.5">
+            <b>Seguridad medica:</b> Este codigo QR no contiene diagnosticos, alergias ni datos clinicos. Presenta esta credencial en la pantalla de tu celular al acudir al consultorio para que Enfermeria escanee y abra tu expediente al instante.
+          </p>
+
+          <div class="actions" style="margin-top:22px;justify-content:center">
+            <button type="button" class="btn primary sm" onclick="window.print()">Imprimir o Guardar PDF</button>
+            <button type="button" class="btn secondary sm" data-view="portal_inicio">Volver al inicio</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  `, 'Credencial Digital QR', 'Identificador institucional de atencion medica');
+}
+
+function portalAvisosView(data){
+  const avisos = data.avisos || [];
+  const avisosHtml = avisos.map(av => `
+    <div style="border-left:4px solid ${av.leido ? 'var(--line)' : 'var(--sea)'};padding:14px 18px;margin-bottom:12px;background:#fff;border-radius:0 12px 12px 0;box-shadow:0 2px 8px rgba(0,0,0,0.03);text-align:left">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <div style="display:flex;align-items:center;gap:8px">
+          ${!av.leido ? '<span class="status-dot green"></span>' : ''}
+          <strong style="color:var(--navy);font-size:0.95rem">${escapeHtml(av.titulo)}</strong>
+        </div>
+        <small style="color:var(--muted);font-size:0.75rem">${escapeHtml(av.fecha)}</small>
+      </div>
+      <p style="margin:4px 0 0;font-size:0.88rem;color:var(--navy2);line-height:1.45">${escapeHtml(av.mensaje)}</p>
+    </div>
+  `).join('') || '<div class="empty">No tienes avisos registrados en tu expediente.</div>';
+
+  return studentPortalLayout(`
+    <div style="max-width:800px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <span class="eyebrow">Comunicaciones Oficiales</span>
+        ${avisos.some(a => !a.leido) ? `
+          <button type="button" class="btn outline sm" id="btn-marcar-avisos-leidos">Marcar todos como leidos</button>
+        ` : ''}
+      </div>
+      <div>${avisosHtml}</div>
+    </div>
+  `, 'Centro de Avisos', 'Notificaciones del personal de salud sobre tu ficha medica');
+}
+
+function portalContactoView(data){
+  return studentPortalLayout(`
+    <div style="max-width:680px;margin:0 auto">
+      <section class="paper">
+        <span class="eyebrow">Actualizacion Segura</span>
+        <h2 style="margin:6px 0 10px;color:var(--navy)">Datos de Contacto de Emergencia</h2>
+        <p class="hint" style="margin-bottom:20px">
+          Manten al dia tus numeros de emergencia personales y de tu tutor sin necesidad de acudir al consultorio.
+        </p>
+        
+        <form id="form-actualizar-datos-estudiante">
+          <div class="form-grid" style="grid-template-columns:1fr">
+            <label class="field">Mi telefono celular personal
+              <input type="tel" name="telefono_personal" value="${escapeHtml(data.telefono_personal||'')}" placeholder="Ej. 7661234567">
+            </label>
+            <label class="field">Nombre del padre, madre o tutor responsable
+              <input type="text" name="nombre_contacto_emergencia" value="${escapeHtml(data.nombre_contacto_emergencia||'')}" required>
+            </label>
+            <label class="field">Telefono de emergencia del contacto/tutor
+              <input type="tel" name="telefono_contacto_emergencia" value="${escapeHtml(data.telefono_contacto_emergencia||'')}" required>
+            </label>
+          </div>
+          <div class="actions" style="margin-top:22px">
+            <button type="submit" class="btn green sm">Guardar cambios de contacto</button>
+            <button type="button" class="btn secondary sm" data-view="portal_inicio">Cancelar</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `, 'Mis Contactos', 'Telefonos personales y familiares para casos de urgencia');
+}
+
+function portalCampanasView(){
+  const campanas = [
+    {
+      titulo: 'Jornada Universitaria de Vacunacion y Refuerzo',
+      fecha: 'Ciclo 2026',
+      desc: 'Acude a la enfermeria del campus para la aplicacion de vacunas preventivas contra Tetanos, Hepatitis B e Influenza estacional.',
+      tag: 'Prevencion'
+    },
+    {
+      titulo: 'Campana contra el Dengue, Zika y Chikungunya',
+      fecha: 'Permanente',
+      desc: 'Revisa las medidas de patio limpio, repelente en areas verdes y eliminacion de criaderos en el campus y hogares.',
+      tag: 'Salud Ambiental'
+    },
+    {
+      titulo: 'Salud Mental y Manejo del Estres Academico',
+      fecha: 'Talleres mensuales',
+      desc: 'Canalizacion confidencial con el area psicopedagogica para tecnicas de relajacion y apoyo academico.',
+      tag: 'Bienestar Integral'
+    }
+  ];
+
+  const html = campanas.map(c => `
+    <div class="paper" style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+        <h3 style="margin:0;color:var(--navy)">${escapeHtml(c.titulo)}</h3>
+        <span class="chip info">${escapeHtml(c.tag)}</span>
+      </div>
+      <p style="margin:0 0 10px;font-size:0.9rem;color:var(--navy2);line-height:1.5">${escapeHtml(c.desc)}</p>
+      <small style="color:var(--muted)">Modalidad: ${escapeHtml(c.fecha)}</small>
+    </div>
+  `).join('');
+
+  return studentPortalLayout(`
+    <div style="max-width:800px;margin:0 auto">
+      <p class="muted" style="margin-bottom:20px">Iniciativas institucionales y programas de promocion de la salud organizados por la UTGZ.</p>
+      ${html}
+    </div>
+  `, 'Campanas de Salud', 'Prevencion y promocion de estilos de vida saludables');
+}
+
+function portalBibliotecaView(){
+  const guias = [
+    {
+      titulo: 'Protocolo en Caso de Desmayo o Lipotimia',
+      contenido: 'Recuesta a la persona boca arriba en un lugar ventilado, eleva sus piernas a 30 cm, afloja ropa ajustada y no ofrezcas liquidos hasta su recuperacion total. Notifica a Enfermeria de inmediato.'
+    },
+    {
+      titulo: 'Atencion Inmediata de Heridas Leves y Raspaduras',
+      contenido: 'Lava la herida con abundante agua y jabon neutro. Aplica presion suave con gasa limpia si hay sangrado. Acude a Enfermeria para evaluacion y curacion antiseptica.'
+    },
+    {
+      titulo: 'Numeros de Emergencia Institucional y Local',
+      contenido: 'Enfermeria UTGZ: Edificio de Servicios Estudiantiles. Cruz Roja Gutierrez Zamora: 766 845 0005. Proteccion Civil Municipal: 911 / 766 845 0100.'
+    }
+  ];
+
+  const html = guias.map(g => `
+    <div class="paper" style="margin-bottom:16px">
+      <h3 style="margin:0 0 8px;color:var(--navy)">${escapeHtml(g.titulo)}</h3>
+      <p style="margin:0;font-size:0.9rem;color:var(--navy2);line-height:1.55">${escapeHtml(g.contenido)}</p>
+    </div>
+  `).join('');
+
+  return studentPortalLayout(`
+    <div style="max-width:800px;margin:0 auto">
+      <p class="muted" style="margin-bottom:20px">Guias basicas de primeros auxilios y directorio medico institucional de la Universidad.</p>
+      ${html}
+    </div>
+  `, 'Biblioteca Medica', 'Material informativo y protocolos de primeros auxilios');
+}
 
 /* === VISTAS DE ESTADO, CREDENCIAL DIGITAL Y ESCÁNER QR === */
 function badgeEstadoFicha(estado){
   switch(estado){
     case 'pendiente_revision':
     case 'pendiente':
-      return '<span class="pill pending">Pendiente de revisión</span>';
+      return '<span class="pill pending">Pendiente de revision</span>';
     case 'en_revision':
-      return '<span class="pill" style="background:#e0f2fe;color:#0369a1">En revisión médica</span>';
+      return '<span class="pill" style="background:#e0f2fe;color:#0369a1">En revision medica</span>';
     case 'requiere_correccion':
-      return '<span class="pill warn">Requiere corrección</span>';
+      return '<span class="pill warn">Requiere correccion</span>';
     case 'validada':
       return '<span class="pill" style="background:#dcfce7;color:#15803d">Validada</span>';
     default:
@@ -307,55 +786,7 @@ function badgeEstadoFicha(estado){
 }
 
 function consultarEstadoView(){
-  return frame(`
-    <main class="student-container" style="max-width:700px;margin:30px auto;padding:0 15px">
-      <div class="student-lead">
-        <div>
-          <span class="eyebrow">Portal Estudiantil · UTGZ</span>
-          <h1>Estado de mi Ficha Médica</h1>
-          <p class="muted">Consulta el avance de revisión de tu expediente clínico y obtén tu Credencial Digital SAMU.</p>
-        </div>
-        <img src="${logo}" alt="Samu">
-      </div>
-
-      <section class="paper" id="estado-check-card">
-        <h2>Verificar identidad</h2>
-        <p class="hint">Inicia sesión con tu cuenta Google institucional o verifica tu identidad mediante un código OTP enviado a tu correo registrado.</p>
-
-        <div style="margin:16px 0 22px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)">
-          <strong style="display:block;margin-bottom:8px;color:var(--navy)">Acceso rápido con Google</strong>
-          <p class="hint" style="margin:0 0 12px">Si registraste tu ficha médica con tu correo de Google, accede directamente sin esperar código:</p>
-          <button type="button" id="btn-google-login" class="btn-google">${icon('google',20)}<span>Continuar con Google (Estudiante)</span></button>
-        </div>
-
-        <div style="border-top:1px solid var(--line);padding-top:18px">
-          <strong style="display:block;margin-bottom:8px;color:var(--navy)">O verificar con código por correo</strong>
-          <form id="form-consulta-otp">
-            <div class="form-grid" style="grid-template-columns:1fr">
-              ${bare('correo_consulta','Correo electrónico institucional o de contacto','email',{placeholder:'tu_correo@utgz.edu.mx'})}
-            </div>
-            <div class="actions" style="margin-top:15px">
-              <button type="button" class="btn primary" id="btn-pedir-otp-consulta">Enviar código a mi correo</button>
-            </div>
-          </form>
-        </div>
-
-        <form id="form-verificar-consulta" style="display:none;margin-top:24px;border-top:1px solid var(--line);padding-top:20px">
-          <div class="form-grid" style="grid-template-columns:1fr">
-            <label class="field">Código de 6 dígitos recibido
-              <input type="text" id="input-codigo-consulta" maxlength="6" pattern="[0-9]{6}" placeholder="Ej. 123456" required>
-            </label>
-          </div>
-          <div class="actions" style="margin-top:15px">
-            <button type="submit" class="btn green" id="btn-validar-consulta">Consultar mi estado y Credencial</button>
-            <button type="button" class="btn secondary" id="btn-cambiar-correo-consulta">Cambiar correo</button>
-          </div>
-        </form>
-      </section>
-
-      <div id="resultado-credencial-card" style="display:none"></div>
-    </main>
-  `, true);
+  return loginEstudianteView();
 }
 
 function renderCredencialCard(data){
@@ -586,42 +1017,50 @@ async function processScannedToken(rawToken){
 
 // Portada con dos inicios claros: Estudiantes y Enfermeria
 function welcome(){
-  const nurseCard = S.user ? `
-    <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between">
-      <div>
-        <span class="eyebrow">Personal de Salud</span>
-        <h2 style="margin:6px 0 10px;color:var(--navy)">Panel de Enfermeria</h2>
-        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">Sesion activa como <b>${escapeHtml(S.user.name||'Enfermeria')}</b>. Accede al dashboard, revision de fichas, bitacora e inventario.</p>
-      </div>
-      <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
-        <button class="btn primary" data-view="dashboard">Ir al Panel de Enfermeria</button>
-        <button class="btn outline" data-view="alertas">Centro de Alertas</button>
-      </div>
-    </div>
-  ` : `
-    <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between">
-      <div>
-        <span class="eyebrow">Personal de Salud</span>
-        <h2 style="margin:6px 0 10px;color:var(--navy)">Inicio Enfermeria</h2>
-        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">Acceso exclusivo para personal de enfermeria. Inicia sesion con tu cuenta institucional de Google o con correo y contrasena.</p>
-      </div>
-      <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
-        <button class="btn primary" data-view="login">Iniciar sesion (Google o Correo)</button>
-      </div>
-    </div>
-  `;
+  const studentLoggedIn = Boolean(S.studentData && S.studentData.student_id);
+  const nurseLoggedIn = Boolean(S.user);
 
   const studentCard = `
     <div style="background:linear-gradient(180deg,#ffffff 0%,#f5faf7 100%);border:2px solid var(--sea);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(40,104,79,0.08);display:flex;flex-direction:column;justify-content:space-between">
       <div>
         <span class="eyebrow">Estudiantes y Aspirantes</span>
-        <h2 style="margin:6px 0 10px;color:var(--navy)">Inicio Alumno</h2>
-        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">Inicia sesion con Google para ver tu Credencial Digital QR, avisos de revision y actualizar tu contacto, o registra tu ficha medica.</p>
+        <h2 style="margin:6px 0 10px;color:var(--navy)">Soy Estudiante</h2>
+        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">
+          ${studentLoggedIn 
+            ? `Sesion activa como <b>${escapeHtml(S.studentData.nombre_estudiante)}</b>. Nivel: <b>${escapeHtml(S.studentData.nivel_nombre || 'Estudiante')}</b>.` 
+            : 'Consulta tu Credencial Digital QR, estatus de revision, avisos medicos, campanas de salud y actualiza tus contactos de emergencia.'}
+        </p>
       </div>
       <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
-        <button type="button" id="btn-google-login" class="btn-google" style="justify-content:center">${icon('google',20)}<span>Entrar con Google (Alumno)</span></button>
-        <button class="btn green" data-view="consultar_estado">${icon('fichas',16)} Consultar estado / Credencial QR</button>
-        <button class="btn secondary" data-view="alumno">Llenar nueva ficha medica</button>
+        ${studentLoggedIn ? `
+          <button class="btn green" data-view="portal_inicio">Ir a mi Portal Estudiantil</button>
+          <button class="btn outline sm" id="btn-student-logout">Cerrar mi sesion</button>
+        ` : `
+          <button class="btn green" data-view="login_estudiante">Ingresar como Estudiante</button>
+          <button class="btn secondary" data-view="alumno">Llenar nueva ficha medica</button>
+        `}
+      </div>
+    </div>
+  `;
+
+  const nurseCard = `
+    <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <span class="eyebrow">Personal de Salud · UTGZ</span>
+        <h2 style="margin:6px 0 10px;color:var(--navy)">Soy Enfermera</h2>
+        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">
+          ${nurseLoggedIn 
+            ? `Sesion activa como <b>${escapeHtml(S.user.name||'Enfermeria')}</b>. Dashboard, expedientes, bitacora e inventario clinico.` 
+            : 'Acceso administrativo y clinico exclusivo para personal de enfermeria facultado por la UTGZ.'}
+        </p>
+      </div>
+      <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
+        ${nurseLoggedIn ? `
+          <button class="btn primary" data-view="dashboard">Ir al Panel de Enfermeria</button>
+          <button class="btn outline" data-view="alertas">Centro de Alertas</button>
+        ` : `
+          <button class="btn primary" data-view="login">Iniciar sesion (Google o Correo)</button>
+        `}
       </div>
     </div>
   `;
@@ -632,7 +1071,7 @@ function welcome(){
         <div style="max-width:620px">
           <span class="eyebrow">Universidad Tecnologica de Gutierrez Zamora</span>
           <h1 style="margin:8px 0 10px">Sistema de Atencion Medica<br><em>Universitaria (SAMU)</em></h1>
-          <p class="hero-desc" style="margin:0">Selecciona tu perfil para ingresar a la plataforma de salud universitaria de forma segura.</p>
+          <p class="hero-desc" style="margin:0">Selecciona tu perfil institucional para ingresar a la plataforma de salud universitaria.</p>
         </div>
         <img class="hero-art" src="${logo}" alt="Samu, cocodrilo medico" style="max-width:160px">
       </div>
@@ -641,7 +1080,7 @@ function welcome(){
         ${nurseCard}
       </div>
     </main>
-  `,true);
+  `, true);
 }
 
 function login(){
@@ -1580,38 +2019,64 @@ async function checkGoogleAuthConfig(){
 
 async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)return;
  if(v==='inicio'){root.innerHTML=welcome();history.replaceState({},'', '/');return}
- if(v==='login'){
+ if(v==='login'||v==='login_enfermeria'){
    if(S.user){await view('dashboard');return}
    root.innerHTML=login();history.replaceState({},'', '/login');
    checkGoogleAuthConfig();
    return;
  }
  if(v==='alumno'){root.innerHTML=student();setupSignatures();updateAge();history.replaceState({},'', '/alumno');return}
- if(v==='consultar_estado'){
+ if(v==='login_estudiante'||v==='consultar_estado'){
+   if(S.studentData&&S.studentData.student_id){
+     await view('portal_inicio');
+     return;
+   }
+   root.innerHTML=loginEstudianteView();
+   checkGoogleAuthConfig();
    history.replaceState({},'', '/consultar-estado');
-   let saved=null;
-   try{const raw=sessionStorage.getItem('samu_student_data');if(raw)saved=JSON.parse(raw);}catch{}
-   if(saved && saved.qr_token){
-     window.currentStudentSession={student_id:saved.student_id,session_token:saved.session_token};
-     root.innerHTML=frame(`
-       <main class="student-container" style="max-width:700px;margin:30px auto;padding:0 15px">
-         <div class="student-lead">
-           <div><span class="eyebrow">Portal Estudiantil - UTGZ</span><h1>Hola, ${escapeHtml(saved.nombre_estudiante)}</h1><p class="muted">Credencial Digital SAMU y estado de ficha medica.</p></div>
-           <img src="${logo}" alt="Samu">
-         </div>
-         <div id="resultado-credencial-card">${renderCredencialCard(saved)}</div>
-         <div style="text-align:center;margin-top:16px">
-           <button type="button" class="btn secondary sm" id="btn-student-logout">Cerrar sesion de estudiante</button>
-         </div>
-       </main>`,true);
+   return;
+ }
+ if(v==='portal_inicio'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalInicioView(S.studentData);
+   return;
+ }
+ if(v==='portal_credencial'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalCredencialView(S.studentData);
+   if(S.studentData.nivel_acceso>=3&&S.studentData.qr_token){
      const c=$('#qrcode-container');
      if(c){
-       if(window.QRCode){new QRCode(c,{text:saved.qr_token,width:170,height:170,colorDark:'#123424',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});}
-       else{c.innerHTML=`<img src="https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(saved.qr_token)}" alt="Codigo QR">`;}
+       if(window.QRCode){new QRCode(c,{text:S.studentData.qr_token,width:170,height:170,colorDark:'#123424',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});}
+       else{c.innerHTML=`<img src="https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(S.studentData.qr_token)}" alt="Codigo QR">`;}
      }
-   }else{
-     root.innerHTML=consultarEstadoView();
    }
+   return;
+ }
+ if(v==='portal_avisos'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalAvisosView(S.studentData);
+   return;
+ }
+ if(v==='portal_contacto'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalContactoView(S.studentData);
+   return;
+ }
+ if(v==='portal_campanas'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalCampanasView();
+   return;
+ }
+ if(v==='portal_biblioteca'){
+   if(!S.studentData){await view('login_estudiante');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=portalBibliotecaView();
    return;
  }
  if(!S.user){S.view='login';root.innerHTML=login();checkGoogleAuthConfig();return}
@@ -1700,6 +2165,46 @@ document.addEventListener('change',async e=>{
 document.addEventListener('input',e=>{if(e.target?.name==='fecha_nacimiento')updateAge()});
 
 document.addEventListener('click',async e=>{
+ const targetEl=e.target;
+ if(targetEl.id==='btn-student-logout'||targetEl.closest('#btn-student-logout')){
+   try{
+     const token=S.studentToken||S.studentData?.session_token;
+     if(token){
+       await api('/api/estudiante/logout',{method:'POST',headers:{'Authorization':`Bearer ${token}`}}).catch(()=>{});
+     }
+   }catch{}
+   S.studentData=null;
+   S.studentToken=null;
+   try{
+     sessionStorage.removeItem('samu_student_data');
+     localStorage.removeItem('samu_student_data');
+   }catch{}
+   toast('Sesion de estudiante cerrada correctamente.');
+   await view('inicio');
+   return;
+ }
+ if(targetEl.id==='btn-student-retry-email'){
+   const verBox=$('#box-student-otp-verify');if(verBox)verBox.style.display='none';
+   const reqBox=$('#box-student-otp-request');if(reqBox)reqBox.style.display='block';
+   return;
+ }
+ if(targetEl.id==='btn-marcar-avisos-leidos'){
+   try{
+     const token=S.studentToken||S.studentData?.session_token;
+     await api('/api/estudiante/avisos/leer-todos',{method:'POST',headers:{'Authorization':`Bearer ${token}`}});
+     if(S.studentData?.avisos){
+       S.studentData.avisos.forEach(a=>{a.leido=true;});
+       S.studentData.avisos_no_leidos=0;
+       try{
+         sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+         localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+       }catch{}
+     }
+     toast('Todos los avisos marcados como leidos.');
+     await view('portal_avisos');
+   }catch(err){parseErr(err)}
+   return;
+ }
  const t=e.target.closest('button,[data-view],[data-invfilter],[data-bitacora-tab],[data-referral-tab],[data-editfiche],[data-cancel-edit],.quick-card,#btn-browse-file,#btn-confirm-import,#btn-cancel-import');
  if(!t)return;
 
@@ -1751,14 +2256,19 @@ document.addEventListener('click',async e=>{
              data:{state:r.state,exchange_token:poll.exchange_token}
            });
            if(fin.role==='student'){
-             // Estudiante autenticado con Google: guardar sesion temporal y mostrar credencial
-             window.currentStudentSession={student_id:fin.student.student_id,session_token:fin.student.session_token};
-             try{sessionStorage.setItem('samu_student_data',JSON.stringify(fin.student));}catch{}
-             toast('Sesion iniciada con Google. Tu credencial esta lista.');
-             await view('consultar_estado');
+             S.studentData=fin.student_data||fin.student||fin;
+             S.studentToken=S.studentData.session_token;
+             window.currentStudentSession={student_id:S.studentData.student_id,session_token:S.studentData.session_token};
+             try{
+               sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+               localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+             }catch{}
+             toast(`Sesion iniciada con Google. Bienvenido(a), ${S.studentData.nombre_estudiante||''}`);
+             await view('portal_inicio');
            }else{
              S.user=fin.user;
              S.csrf=fin.csrf;
+             localStorage.setItem('samu-cached-user',JSON.stringify({user:fin.user,csrf:fin.csrf}));
              toast(`Bienvenida(o), ${fin.user.name}`);
              await view('dashboard');
            }
@@ -2036,7 +2546,80 @@ document.addEventListener('click',async e=>{
 });
 
 document.addEventListener('submit',async e=>{
- const form=e.target;if(!['login-form','student-form','validate-form','student-email-form','bitacora-form','referral-form','inventory-form','contact-form','send-referral-form','edit-fiche-form','form-verificar-consulta','form-cambiar-estado'].includes(form.id))return;e.preventDefault();const btn=form.querySelector('button[type=submit],button:not([type])');if(btn)btn.disabled=true;
+ const form=e.target;
+ if(form.id==='form-student-otp-request'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const correo=($('#input-student-otp-email')?.value||'').trim();
+     if(!correo)throw Error('Ingresa tu correo electronico.');
+     const r=await api('/api/estudiante/otp/enviar',{method:'POST',data:{correo}});
+     toast(r.mensaje||'Codigo enviado a tu correo.');
+     const reqBox=$('#box-student-otp-request');if(reqBox)reqBox.style.display='none';
+     const verBox=$('#box-student-otp-verify');if(verBox)verBox.style.display='block';
+     const inp=$('#input-student-otp-code');if(inp)inp.focus();
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-student-otp-verify'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const correo=($('#input-student-otp-email')?.value||'').trim();
+     const codigo=($('#input-student-otp-code')?.value||'').trim();
+     if(!codigo||codigo.length<6)throw Error('Ingresa el codigo de 6 digitos.');
+     const res=await api('/api/estudiante/otp/verificar',{method:'POST',data:{correo,codigo}});
+     if(!res.ok)throw Error('No se pudo verificar el codigo.');
+     if(res.nivel_acceso===0){
+       toast('No se encontro ficha medica previa con este correo. Puedes completar tu registro.',true);
+       await view('alumno');
+       return;
+     }
+     S.studentData=res;
+     S.studentToken=res.session_token;
+     try{
+       sessionStorage.setItem('samu_student_data',JSON.stringify(res));
+       localStorage.setItem('samu_student_data',JSON.stringify(res));
+     }catch{}
+     toast(`Bienvenido(a) a tu Portal Estudiantil, ${res.nombre_estudiante||''}`);
+     await view('portal_inicio');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-actualizar-datos-estudiante'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const tel_p=(form.elements.telefono_personal?.value||'').trim();
+     const nom_c=(form.elements.nombre_contacto_emergencia?.value||'').trim();
+     const tel_c=(form.elements.telefono_contacto_emergencia?.value||'').trim();
+     const token=S.studentToken||S.studentData?.session_token;
+     await api('/api/estudiante/datos-contacto',{
+       method:'PUT',
+       data:{telefono_personal:tel_p,nombre_contacto_emergencia:nom_c,telefono_contacto_emergencia:tel_c},
+       headers:{'Authorization':`Bearer ${token}`}
+     });
+     if(S.studentData){
+       S.studentData.telefono_personal=tel_p;
+       S.studentData.nombre_contacto_emergencia=nom_c;
+       S.studentData.telefono_contacto_emergencia=tel_c;
+       try{
+         sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+         localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+       }catch{}
+     }
+     toast('Datos de contacto de emergencia actualizados con exito.');
+     await view('portal_inicio');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(!['login-form','student-form','validate-form','student-email-form','bitacora-form','referral-form','inventory-form','contact-form','send-referral-form','edit-fiche-form','form-verificar-consulta','form-cambiar-estado'].includes(form.id))return;e.preventDefault();const btn=form.querySelector('button[type=submit],button:not([type])');if(btn)btn.disabled=true;
  try{
   if(form.id==='form-verificar-consulta'){
     const correo = ($('#correo_consulta')?.value||'').trim();
@@ -2310,26 +2893,46 @@ document.addEventListener('drop',async e=>{
 (async()=>{
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
  updateSyncBadge();
+
+ // 1. Restaurar sesion de estudiante si existe
+ try{
+   const rawStudent = sessionStorage.getItem('samu_student_data') || localStorage.getItem('samu_student_data');
+   if(rawStudent){
+     S.studentData = JSON.parse(rawStudent);
+     S.studentToken = S.studentData.session_token;
+   }
+ }catch{}
+
+ // 2. Comprobar sesion de enfermeria
  try{
    const r=await api('/api/session');
    S.user=r.user;
    S.csrf=r.csrf;
    if(r.user) localStorage.setItem('samu-cached-user', JSON.stringify({user: r.user, csrf: r.csrf}));
+   else localStorage.removeItem('samu-cached-user');
  }catch{
-   // Si estamos sin conexión, recuperar la última sesión válida para permitir trabajar en modo offline
-   const cached = localStorage.getItem('samu-cached-user');
-   if(cached){
-     try {
-       const parsed = JSON.parse(cached);
-       S.user = parsed.user;
-       S.csrf = parsed.csrf;
-     } catch {}
+   if(!navigator.onLine){
+     const cached = localStorage.getItem('samu-cached-user');
+     if(cached){
+       try {
+         const parsed = JSON.parse(cached);
+         S.user = parsed.user;
+         S.csrf = parsed.csrf;
+       } catch {}
+     }
+   } else {
+     localStorage.removeItem('samu-cached-user');
+     S.user = null;
    }
  }
+
  renderOfflineStatus();
  const path = location.pathname;
  if(path === '/alumno') view('alumno');
- else if(path === '/consultar-estado') view('consultar_estado');
+ else if(path === '/consultar-estado' || path === '/portal-estudiante') {
+   if(S.studentData) view('portal_inicio');
+   else view('login_estudiante');
+ }
  else if(path === '/alertas') { if(S.user) view('alertas'); else view('login'); }
  else if(path === '/importar') { if(S.user) view('importar'); else view('login'); }
  else if(path === '/fichas') { if(S.user) view('fichas'); else view('login'); }
@@ -2339,6 +2942,6 @@ document.addEventListener('drop',async e=>{
  else if(path === '/enfermeria' || path === '/dashboard') { if(S.user) view('dashboard'); else view('login'); }
  else if(path === '/login') { if(S.user) view('dashboard'); else view('login'); }
  else {
-   if(S.user) view('dashboard'); else view('inicio');
+   view('inicio');
  }
 })();

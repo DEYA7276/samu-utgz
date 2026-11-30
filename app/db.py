@@ -176,6 +176,25 @@ class DownloadToken(Base):
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used: Mapped[bool] = mapped_column(Boolean, default=False)
 
+class StudentSession(Base):
+    __tablename__ = 'sesiones_estudiante'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    email: Mapped[str] = mapped_column(String(250))
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class StudentNotification(Base):
+    __tablename__ = 'avisos_estudiante'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    tipo: Mapped[str] = mapped_column(String(40), index=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    mensaje: Mapped[str] = mapped_column(String(800))
+    leido: Mapped[bool] = mapped_column(Boolean, default=False)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 engine = create_engine(DB_URL, connect_args={'check_same_thread':False} if DB_URL.startswith('sqlite') else {}, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
