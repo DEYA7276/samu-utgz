@@ -1832,7 +1832,8 @@ function menu(){
    ['bitacora','bitacora','Bitácora'],
    ['canalizaciones','canalizaciones','Canalizaciones'],
    ['inventario','inventario','Inventario'],
-   ['contactos','contactos','Correos guardados']
+   ['contactos','contactos','Correos guardados'],
+   ['seguridad_admin','shield','Seguridad biometrica']
  ];
  return `<aside class="sidebar"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermeria UTGZ</small></span></a><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
 }
@@ -1841,6 +1842,44 @@ function adminLayout(content,title,sub){
   return `<div class="shell">${menu()}<main class="workarea"><div class="topline"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(sub)}</p></div><div class="topline-actions">${syncBtn}${themeToggle()}<span class="user-pill">${escapeHtml(S.user?.name||'Enfermeria')}</span></div></div>${content}</main></div>`
 }
 function table(headers,rows){return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}"><div class="empty">No hay registros para mostrar.</div></td></tr>`}</tbody></table></div>`}
+
+function seguridadAdminView(data){
+  const list = data?.dispositivos || [];
+  const rows = list.map(d => [
+    escapeHtml(d.device_name || 'Dispositivo'),
+    escapeHtml(d.created || ''),
+    `${d.sign_count || 0} acceso(s)`,
+    `<button type="button" class="btn danger sm" data-webauthn-del="${d.id}">Eliminar</button>`
+  ].map(c => `<td>${c}</td>`).join('')).map(r => `<tr>${r}</tr>`);
+
+  return adminLayout(`
+    <div style="display:grid;gap:18px;max-width:860px">
+      <section class="paper">
+        <span class="eyebrow">Autenticacion Biometrica</span>
+        <h2 style="margin:6px 0 8px;color:var(--navy)">Registrar huella, Face ID o Windows Hello</h2>
+        <p class="hint" style="margin-bottom:16px">
+          Vincula este dispositivo a tu cuenta de enfermeria (${escapeHtml(S.user?.email||'')}) para iniciar sesion mas rapido sin escribir tu contrasena.
+        </p>
+        <div class="form-grid" style="grid-template-columns:1fr auto;align-items:end;gap:12px">
+          <label class="field" style="margin:0">Nombre del dispositivo (opcional)
+            <input type="text" id="input-webauthn-device" placeholder="Ej. Laptop Consultorio o Celular">
+          </label>
+          <button type="button" id="btn-webauthn-registrar" class="btn green">Registrar este dispositivo</button>
+        </div>
+      </section>
+
+      <section class="paper">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">Credenciales Activas</span>
+            <h2>Dispositivos registrados (${list.length})</h2>
+          </div>
+        </div>
+        ${table(['Dispositivo','Fecha de registro','Usos','Accion'], rows)}
+      </section>
+    </div>
+  `, 'Seguridad Biometrica', 'Gestion de acceso con huella o reconocimiento facial');
+}
 
 /* Alertas Médicas Estructuradas */
 function medicalAlertsHtml(alerts){
@@ -3133,6 +3172,10 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
     S.docsAdminData=data;S.students=studs;
     html=documentosAdminView(data, studs);
   }
+  if(v==='seguridad_admin'){
+    const data=await api('/api/webauthn/mis-dispositivos');
+    html=seguridadAdminView(data);
+  }
   if(html){root.innerHTML=html;setupSignatures()}
  }catch(e){root.innerHTML=adminLayout(`<section class="paper"><div class="warning-banner">${escapeHtml(e.message)}</div><button class="btn secondary" data-view="dashboard">Volver al inicio</button></section>`,'Error','No se pudo cargar el módulo')}
 }
@@ -3593,14 +3636,62 @@ document.addEventListener('click',async e=>{
      const res=await api('/api/webauthn/autenticacion/verificar',{method:'POST',data:{nurse_id:opts.nurse_id,id}});
      S.user=res.user||{name:res.nombre};
      S.csrf=res.csrf||'';
-     if(res.token)localStorage.setItem('samu_nurse_token',res.token);
-     toast(`Acceso biometrico autorizado. Bienvenida(o), ${res.nombre||''}`)  ;
+     localStorage.setItem('samu-cached-user',JSON.stringify({user:S.user,csrf:S.csrf}));
+     toast(`Acceso biometrico autorizado. Bienvenida(o), ${res.nombre||''}`);
      await view('dashboard');
    }catch(err){
      if(err.name==='NotAllowedError')toast('Verificacion biometrica cancelada por el usuario.',true);
      else if(err.name==='SecurityError')toast('El acceso biometrico solo funciona en HTTPS.',true);
      else parseErr(err);
    }finally{t.disabled=false;t.textContent='Acceso biometrico (huella / Face ID)';}
+   return;
+ }
+
+ if(t.id==='btn-webauthn-registrar'){
+   if(!window.PublicKeyCredential){
+     toast('Tu navegador no soporta registro biometrico. Usa Chrome o Edge actualizado.',true);
+     return;
+   }
+   t.disabled=true;t.textContent='Esperando biometria...';
+   try{
+     const opts=await api('/api/webauthn/registro/opciones');
+     const publicKey={
+       challenge:base64urlDecode(opts.challenge),
+       rp:opts.rp,
+       user:{
+         id:base64urlDecode(opts.user.id),
+         name:opts.user.name,
+         displayName:opts.user.displayName
+       },
+       pubKeyCredParams:opts.pubKeyCredParams,
+       authenticatorSelection:opts.authenticatorSelection,
+       timeout:opts.timeout||60000,
+       attestation:opts.attestation||'none'
+     };
+     const cred=await navigator.credentials.create({publicKey});
+     const id=base64urlEncode(new Uint8Array(cred.rawId));
+     const pubKeyBuf=cred.response.getPublicKey?cred.response.getPublicKey():cred.response.attestationObject;
+     const public_key=base64urlEncode(new Uint8Array(pubKeyBuf));
+     const device_name=($('#input-webauthn-device')?.value||'').trim()||navigator.platform||'Dispositivo';
+     const res=await api('/api/webauthn/registro/verificar',{method:'POST',data:{id,public_key,device_name}});
+     toast(res.mensaje||'Dispositivo biometrico registrado correctamente.');
+     await view('seguridad_admin');
+   }catch(err){
+     if(err.name==='NotAllowedError')toast('Registro biometrico cancelado o sin sensor disponible en este dispositivo.',true);
+     else if(err.name==='SecurityError')toast('El registro biometrico requiere HTTPS.',true);
+     else parseErr(err);
+   }finally{t.disabled=false;t.textContent='Registrar este dispositivo';}
+   return;
+ }
+
+ if(t.dataset.webauthnDel){
+   const credId=t.dataset.webauthnDel;
+   t.disabled=true;
+   try{
+     await api(`/api/webauthn/dispositivo/${credId}`,{method:'DELETE'});
+     toast('Dispositivo biometrico eliminado.');
+     await view('seguridad_admin');
+   }catch(err){parseErr(err);t.disabled=false;}
    return;
  }
 

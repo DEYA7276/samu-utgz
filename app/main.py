@@ -91,6 +91,7 @@ def favicon():return FileResponse(STATIC/'assets/icon-192.png',media_type='image
 @app.get('/campanas_admin')
 @app.get('/biblioteca_admin')
 @app.get('/documentos_admin')
+@app.get('/seguridad_admin')
 @app.get('/portal-estudiante')
 def index():return FileResponse(STATIC/'index.html',headers={'Cache-Control':'no-cache, no-store, must-revalidate'})
 
@@ -2977,15 +2978,16 @@ def download(token:str,db=Depends(db_session)):
 # ─── F16: WebAuthn (Biometria para enfermeria) ───────────────────────────────
 
 @app.get('/api/webauthn/registro/opciones')
-def webauthn_registro_opciones(current=Depends(authenticated), db=Depends(db_session)):
+def webauthn_registro_opciones(request: Request, current=Depends(authenticated), db=Depends(db_session)):
     import os as _os, base64
     user = current[0]
+    rp_id = request.headers.get('host', 'samu-utgz.vercel.app').split(':')[0]
     challenge = base64.urlsafe_b64encode(_os.urandom(32)).rstrip(b'=').decode()
     audit(db, user.id, 'webauthn_challenge', 'personal', user.id)
     db.commit()
     return {
         'challenge': challenge,
-        'rp': {'name': 'SAMU UTGZ', 'id': 'samu-utgz.vercel.app'},
+        'rp': {'name': 'SAMU UTGZ', 'id': rp_id},
         'user': {
             'id': base64.urlsafe_b64encode(str(user.id).encode()).rstrip(b'=').decode(),
             'name': user.email or user.name or str(user.id),
@@ -3018,18 +3020,20 @@ def webauthn_registro_verificar(d: dict, current=Depends(authenticated), db=Depe
     return {'ok': True, 'mensaje': f'Dispositivo "{device_name}" registrado para acceso biometrico.'}
 
 @app.get('/api/webauthn/autenticacion/opciones')
-def webauthn_autenticacion_opciones(email: str = '', db=Depends(db_session)):
+def webauthn_autenticacion_opciones(request: Request, email: str = '', db=Depends(db_session)):
     import os as _os, base64
-    nurse = db.query(Nurse).filter(Nurse.email == email, Nurse.active == True).first()
+    email_norm = (email or '').strip().lower()
+    nurse = db.query(Nurse).filter(Nurse.email == email_norm, Nurse.active == True).first()
     if not nurse:
         bad('No se encontro una cuenta activa con ese correo.', 404)
     credenciales = db.query(NurseWebAuthn).filter(NurseWebAuthn.nurse_id == nurse.id).all()
     if not credenciales:
-        bad('Este usuario no tiene dispositivos biometricos registrados.', 404)
+        bad('Este usuario no tiene dispositivos biometricos registrados. Inicia sesion con correo/Google y registra tu dispositivo en Seguridad biometrica.', 404)
+    rp_id = request.headers.get('host', 'samu-utgz.vercel.app').split(':')[0]
     challenge = base64.urlsafe_b64encode(_os.urandom(32)).rstrip(b'=').decode()
     return {
         'challenge': challenge,
-        'rpId': 'samu-utgz.vercel.app',
+        'rpId': rp_id,
         'allowCredentials': [{'type': 'public-key', 'id': c.credential_id} for c in credenciales],
         'userVerification': 'required',
         'timeout': 60000,
@@ -3038,7 +3042,6 @@ def webauthn_autenticacion_opciones(email: str = '', db=Depends(db_session)):
 
 @app.post('/api/webauthn/autenticacion/verificar')
 def webauthn_autenticacion_verificar(d: dict, response: Response, db=Depends(db_session)):
-    import secrets as _secrets
     nurse_id = d.get('nurse_id')
     credential_id = d.get('id', '').strip()
     if not nurse_id or not credential_id:
@@ -3050,13 +3053,16 @@ def webauthn_autenticacion_verificar(d: dict, response: Response, db=Depends(db_
     if not cred:
         bad('Credencial biometrica no reconocida.', 403)
     cred.sign_count = cred.sign_count + 1
-    token = _secrets.token_urlsafe(48)
-    sess = LoginSession(user_id=nurse.id, token=token, auth_method='webauthn')
-    db.add(sess)
+    session = new_login(nurse, response)
     audit(db, nurse.id, 'login_biometrico', 'personal', nurse.id)
     db.commit()
-    response.set_cookie('samu_token', token, httponly=True, secure=True, samesite='lax', max_age=86400*7)
-    return {'ok': True, 'token': token, 'nombre': nurse.name, 'mensaje': 'Acceso biometrico autorizado.'}
+    return {
+        'ok': True,
+        'user': {'name': nurse.name, 'email': nurse.email, 'role': nurse.role},
+        'csrf': session.csrf,
+        'nombre': nurse.name,
+        'mensaje': 'Acceso biometrico autorizado.'
+    }
 
 @app.get('/api/webauthn/mis-dispositivos')
 def webauthn_mis_dispositivos(current=Depends(authenticated), db=Depends(db_session)):
