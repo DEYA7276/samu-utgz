@@ -306,7 +306,9 @@ function checks(name,options){const active=S.draft[name]||[];return `<div class=
 function checksWithSelected(name,options,selected=[]){return `<div class="checks">${options.map(c=>`<label><input type="checkbox" name="${name}" value="${escapeHtml(c)}" ${(selected||[]).includes(c)?'checked':''}>${escapeHtml(c)}</label>`).join('')}</div>`}
 function sig(name,label){return `<label class="field full">${escapeHtml(label)}</label><div class="sig-box full" data-signature="${name}"><canvas width="900" height="200" role="img" aria-label="Área para firmar con dedo o mouse"></canvas><div class="sig-actions"><small>Firma aquí con el dedo, lápiz o mouse</small><button class="link-button" type="button" data-clear="${name}">Borrar firma</button></div></div>`}
 function obj(form){const data={};for(const [k,v] of new FormData(form)){if(data[k]!==undefined){if(!Array.isArray(data[k]))data[k]=[data[k]];data[k].push(v)}else data[k]=v}return data}
-function parseErr(e){toast(e.message||'Error inesperado',true)}
+function lrIdentify(id,traits={}){try{if(window.LogRocket&&id)window.LogRocket.identify(String(id),traits);}catch{}}
+function lrLog(msg,data){try{if(window.LogRocket)data!==undefined?window.LogRocket.log(msg,data):window.LogRocket.log(msg);}catch{}}
+function parseErr(e){lrLog('Error en app',{mensaje:e?.message||'Error inesperado'});toast(e.message||'Error inesperado',true)}
 
 // Utilidades WebAuthn y Push
 function base64urlDecode(str){
@@ -2993,7 +2995,7 @@ async function checkGoogleAuthConfig(){
   } catch {}
 }
 
-async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)return;
+async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});const root=$('#app');if(!root)return;
  if(v==='inicio'){root.innerHTML=welcome();history.replaceState({},'', '/');return}
  if(v==='login'||v==='login_enfermeria'){
    if(S.user){await view('dashboard');return}
@@ -3583,11 +3585,15 @@ document.addEventListener('click',async e=>{
                localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
              }catch{}
              toast(`Sesion iniciada con Google. Bienvenido(a), ${S.studentData.nombre_estudiante||''}`);
+             lrIdentify('est-'+(S.studentData.student_id||S.studentData.matricula||''),{name:S.studentData.nombre_estudiante||'',role:'estudiante'});
+             lrLog('Login estudiante Google');
              await view('portal_inicio');
            }else{
              S.user=fin.user;
              S.csrf=fin.csrf;
              localStorage.setItem('samu-cached-user',JSON.stringify({user:fin.user,csrf:fin.csrf}));
+             lrIdentify(fin.user?.email||fin.user?.name,{name:fin.user?.name||'',email:fin.user?.email||'',role:'enfermeria'});
+             lrLog('Login enfermeria Google');
              toast(`Bienvenida(o), ${fin.user.name}`);
              await view('dashboard');
            }
@@ -3637,6 +3643,8 @@ document.addEventListener('click',async e=>{
      S.user=res.user||{name:res.nombre};
      S.csrf=res.csrf||'';
      localStorage.setItem('samu-cached-user',JSON.stringify({user:S.user,csrf:S.csrf}));
+     lrIdentify(S.user?.email||S.user?.name,{name:S.user?.name||'',email:S.user?.email||'',role:'enfermeria'});
+     lrLog('Login enfermeria WebAuthn');
      toast(`Acceso biometrico autorizado. Bienvenida(o), ${res.nombre||''}`);
      await view('dashboard');
    }catch(err){
@@ -4020,6 +4028,8 @@ document.addEventListener('submit',async e=>{
        localStorage.setItem('samu_student_data',JSON.stringify(res));
      }catch{}
      toast(`Bienvenido(a) a tu Portal Estudiantil, ${res.nombre_estudiante||''}`);
+     lrIdentify('est-'+(res.student_id||res.matricula||''),{name:res.nombre_estudiante||'',role:'estudiante'});
+     lrLog('Login estudiante OTP');
      await view('portal_inicio');
    }catch(err){parseErr(err)}
    finally{if(btn)btn.disabled=false}
@@ -4279,7 +4289,7 @@ document.addEventListener('submit',async e=>{
     $('#app').innerHTML = ficheDetail(a);
     return;
   }
-  if(form.id==='login-form'){const d=obj(form);const r=await api('/api/session/login',{method:'POST',data:d});S.user=r.user;S.csrf=r.csrf;toast('Bienvenido al panel de enfermería');await view('dashboard')}
+  if(form.id==='login-form'){const d=obj(form);const r=await api('/api/session/login',{method:'POST',data:d});S.user=r.user;S.csrf=r.csrf;lrIdentify(r.user?.email||r.user?.name,{name:r.user?.name||'',email:r.user?.email||'',role:'enfermeria'});lrLog('Login enfermeria correo');toast('Bienvenido al panel de enfermería');await view('dashboard')}
   if(form.id==='student-form'){
     if(S.step<7){
       saveStep();
@@ -4546,6 +4556,7 @@ document.addEventListener('drop',async e=>{
    if(rawStudent){
      S.studentData = JSON.parse(rawStudent);
      S.studentToken = S.studentData.session_token;
+     lrIdentify('est-'+(S.studentData.student_id||S.studentData.matricula||''),{name:S.studentData.nombre_estudiante||'',role:'estudiante'});
    }
  }catch{}
 
@@ -4554,7 +4565,7 @@ document.addEventListener('drop',async e=>{
    const r=await api('/api/session');
    S.user=r.user;
    S.csrf=r.csrf;
-   if(r.user) localStorage.setItem('samu-cached-user', JSON.stringify({user: r.user, csrf: r.csrf}));
+   if(r.user){localStorage.setItem('samu-cached-user', JSON.stringify({user: r.user, csrf: r.csrf}));lrIdentify(r.user.email||r.user.name,{name:r.user.name||'',email:r.user.email||'',role:'enfermeria'});}
    else localStorage.removeItem('samu-cached-user');
  }catch{
    if(!navigator.onLine){

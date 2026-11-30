@@ -49,7 +49,7 @@ async def security_headers(request:Request,call_next):
     response.headers['X-Frame-Options']='DENY'
     response.headers['Referrer-Policy']='no-referrer'
     response.headers['Permissions-Policy']='camera=(self), microphone=(), geolocation=()'
-    response.headers['Content-Security-Policy']="default-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com https://api.qrserver.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://openidconnect.googleapis.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    response.headers['Content-Security-Policy']="default-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com https://api.qrserver.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.lrkt-in.com https://cdn.lr-ingest.com https://cdn.logrocket.io; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://openidconnect.googleapis.com https://*.lrkt-in.com https://*.lr-ingest.io https://*.lr-ingest.com https://*.logrocket.io https://*.logrocket.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     if PROD: response.headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains'
     if request.url.path.startswith('/api/') or request.url.path.startswith('/descargar/'):
         response.headers['Cache-Control']='no-store, private'
