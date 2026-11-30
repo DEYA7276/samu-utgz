@@ -17,7 +17,7 @@ load_dotenv()
 
 from . import pdf_templates as pdf, mailer, importer
 from .auth import authenticated, requires_admin, hash_password, check_password, new_login, hash_token, now, naive_utc, COOKIE, COOKIE_SECURE
-from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification, AttentionRequest, SecureMessage, RecordProblemReport
+from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification, AttentionRequest, SecureMessage, RecordProblemReport, Campana, BibliotecaArticulo, StudentDocument
 
 STATIC=Path(__file__).resolve().parent/'static'
 PROD=os.getenv('APP_ENV','development')=='production'
@@ -88,6 +88,9 @@ def favicon():return FileResponse(STATIC/'assets/icon-192.png',media_type='image
 @app.get('/solicitudes_admin')
 @app.get('/mensajes_admin')
 @app.get('/reportes_admin')
+@app.get('/campanas_admin')
+@app.get('/biblioteca_admin')
+@app.get('/documentos_admin')
 @app.get('/portal-estudiante')
 def index():return FileResponse(STATIC/'index.html',headers={'Cache-Control':'no-cache, no-store, must-revalidate'})
 
@@ -1988,6 +1991,303 @@ def nurse_update_reporte(rep_id: int, d: dict, current=Depends(authenticated), d
     db.commit()
     student = db.get(Student, rep.student_id)
     return {'ok': True, 'reporte': _serialize_reporte(rep, student)}
+
+# --- FASE 4: CAMPANAS DE SALUD ---
+
+def _serialize_campana(c: Campana) -> dict:
+    return {
+        'id': c.id,
+        'titulo': c.titulo,
+        'descripcion': c.descripcion,
+        'fecha_inicio': c.fecha_inicio or '',
+        'fecha_fin': c.fecha_fin or '',
+        'lugar': c.lugar or '',
+        'requisitos': c.requisitos or '',
+        'categoria': c.categoria or 'General',
+        'estado': c.estado,
+        'created': c.created.strftime('%d/%m/%Y') if c.created else '',
+        'updated': c.updated.strftime('%d/%m/%Y %H:%M') if c.updated else '',
+    }
+
+def _serialize_articulo(a: BibliotecaArticulo) -> dict:
+    return {
+        'id': a.id,
+        'titulo': a.titulo,
+        'categoria': a.categoria,
+        'contenido': a.contenido,
+        'tags': [t.strip() for t in (a.tags or '').split(',') if t.strip()],
+        'publicado': a.publicado,
+        'created': a.created.strftime('%d/%m/%Y') if a.created else '',
+        'updated': a.updated.strftime('%d/%m/%Y %H:%M') if a.updated else '',
+    }
+
+@app.get('/api/campanas')
+def list_campanas_public(db=Depends(db_session)):
+    rows = db.scalars(select(Campana).where(Campana.estado.in_(['activa', 'proxima', 'finalizada'])).order_by(desc(Campana.updated))).all()
+    return {'ok': True, 'campanas': [_serialize_campana(c) for c in rows]}
+
+@app.get('/api/enfermeria/campanas')
+def nurse_list_campanas(current=Depends(authenticated), db=Depends(db_session)):
+    rows = db.scalars(select(Campana).order_by(desc(Campana.created))).all()
+    return {'ok': True, 'campanas': [_serialize_campana(c) for c in rows]}
+
+@app.post('/api/enfermeria/campanas')
+def nurse_create_campana(d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    t_now = now()
+    c = Campana(
+        titulo=clean(d, 'titulo', True, 180),
+        descripcion=clean(d, 'descripcion', True, 2000),
+        fecha_inicio=clean(d, 'fecha_inicio', False, 10),
+        fecha_fin=clean(d, 'fecha_fin', False, 10),
+        lugar=clean(d, 'lugar', False, 190),
+        requisitos=clean(d, 'requisitos', False, 490),
+        categoria=clean(d, 'categoria', False, 75) or 'General',
+        estado=clean(d, 'estado', False, 20) or 'activa',
+        autor_id=current[0].id,
+        created=t_now,
+        updated=t_now
+    )
+    db.add(c)
+    audit(db, current[0].id, 'crear_campana', 'campanas_salud')
+    db.commit()
+    db.refresh(c)
+    return {'ok': True, 'campana': _serialize_campana(c)}
+
+@app.put('/api/enfermeria/campanas/{camp_id}')
+def nurse_update_campana(camp_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    c = db.get(Campana, camp_id)
+    if not c:
+        bad('Campaña no encontrada.', 404)
+    t_now = now()
+    c.titulo = clean(d, 'titulo', True, 180)
+    c.descripcion = clean(d, 'descripcion', True, 2000)
+    c.fecha_inicio = clean(d, 'fecha_inicio', False, 10)
+    c.fecha_fin = clean(d, 'fecha_fin', False, 10)
+    c.lugar = clean(d, 'lugar', False, 190)
+    c.requisitos = clean(d, 'requisitos', False, 490)
+    c.categoria = clean(d, 'categoria', False, 75) or 'General'
+    nuevo_estado = clean(d, 'estado', False, 20)
+    if nuevo_estado in ('activa', 'proxima', 'finalizada', 'archivada'):
+        c.estado = nuevo_estado
+    c.updated = t_now
+    audit(db, current[0].id, 'editar_campana', 'campanas_salud', camp_id)
+    db.commit()
+    return {'ok': True, 'campana': _serialize_campana(c)}
+
+@app.delete('/api/enfermeria/campanas/{camp_id}')
+def nurse_delete_campana(camp_id: int, current=Depends(authenticated), db=Depends(db_session)):
+    c = db.get(Campana, camp_id)
+    if not c:
+        bad('Campaña no encontrada.', 404)
+    c.estado = 'archivada'
+    c.updated = now()
+    audit(db, current[0].id, 'archivar_campana', 'campanas_salud', camp_id)
+    db.commit()
+    return {'ok': True}
+
+# --- FASE 4: BIBLIOTECA DE PRIMEROS AUXILIOS ---
+
+@app.get('/api/biblioteca')
+def list_biblioteca_public(q: str = '', categoria: str = '', db=Depends(db_session)):
+    stmt = select(BibliotecaArticulo).where(BibliotecaArticulo.publicado == True)
+    if categoria:
+        stmt = stmt.where(BibliotecaArticulo.categoria == categoria)
+    rows = db.scalars(stmt.order_by(BibliotecaArticulo.categoria, BibliotecaArticulo.titulo)).all()
+    if q:
+        q_lower = q.lower()
+        rows = [r for r in rows if q_lower in r.titulo.lower() or q_lower in r.contenido.lower() or q_lower in r.tags.lower()]
+    return {'ok': True, 'articulos': [_serialize_articulo(a) for a in rows]}
+
+@app.get('/api/enfermeria/biblioteca')
+def nurse_list_biblioteca(current=Depends(authenticated), db=Depends(db_session)):
+    rows = db.scalars(select(BibliotecaArticulo).order_by(BibliotecaArticulo.categoria, BibliotecaArticulo.titulo)).all()
+    return {'ok': True, 'articulos': [_serialize_articulo(a) for a in rows]}
+
+@app.post('/api/enfermeria/biblioteca')
+def nurse_create_articulo(d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    t_now = now()
+    a = BibliotecaArticulo(
+        titulo=clean(d, 'titulo', True, 180),
+        categoria=clean(d, 'categoria', True, 75),
+        contenido=clean(d, 'contenido', True, 8000),
+        tags=clean(d, 'tags', False, 290),
+        publicado=bool(d.get('publicado', True)),
+        autor_id=current[0].id,
+        created=t_now,
+        updated=t_now
+    )
+    db.add(a)
+    audit(db, current[0].id, 'crear_articulo', 'biblioteca_articulos')
+    db.commit()
+    db.refresh(a)
+    return {'ok': True, 'articulo': _serialize_articulo(a)}
+
+@app.put('/api/enfermeria/biblioteca/{art_id}')
+def nurse_update_articulo(art_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    a = db.get(BibliotecaArticulo, art_id)
+    if not a:
+        bad('Articulo no encontrado.', 404)
+    a.titulo = clean(d, 'titulo', True, 180)
+    a.categoria = clean(d, 'categoria', True, 75)
+    a.contenido = clean(d, 'contenido', True, 8000)
+    a.tags = clean(d, 'tags', False, 290)
+    a.publicado = bool(d.get('publicado', True))
+    a.updated = now()
+    audit(db, current[0].id, 'editar_articulo', 'biblioteca_articulos', art_id)
+    db.commit()
+    return {'ok': True, 'articulo': _serialize_articulo(a)}
+
+@app.delete('/api/enfermeria/biblioteca/{art_id}')
+def nurse_delete_articulo(art_id: int, current=Depends(authenticated), db=Depends(db_session)):
+    a = db.get(BibliotecaArticulo, art_id)
+    if not a:
+        bad('Articulo no encontrado.', 404)
+    a.publicado = False
+    a.updated = now()
+    audit(db, current[0].id, 'despublicar_articulo', 'biblioteca_articulos', art_id)
+    db.commit()
+    return {'ok': True}
+
+# --- FASE 4: DOCUMENTOS Y DATOS PENDIENTES ---
+
+def _serialize_doc(doc: StudentDocument, student: Student | None = None) -> dict:
+    item = {
+        'id': doc.id,
+        'student_id': doc.student_id,
+        'nombre_requisito': doc.nombre_requisito,
+        'estado': doc.estado,
+        'archivo_nombre': doc.archivo_nombre or '',
+        'archivo_tipo': doc.archivo_tipo or '',
+        'tiene_archivo': bool(doc.archivo_data),
+        'observaciones': doc.observaciones or '',
+        'created': doc.created.strftime('%d/%m/%Y %H:%M') if doc.created else '',
+        'updated': doc.updated.strftime('%d/%m/%Y %H:%M') if doc.updated else '',
+    }
+    if student:
+        item['nombre_estudiante'] = student.nombre_aspirante
+        item['matricula'] = student.matricula or 'Sin matricula'
+    return item
+
+@app.get('/api/estudiante/documentos')
+def student_list_documentos(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    rows = db.scalars(select(StudentDocument).where(StudentDocument.student_id == student.id).order_by(desc(StudentDocument.created))).all()
+    return {'ok': True, 'documentos': [_serialize_doc(r) for r in rows]}
+
+@app.post('/api/estudiante/documentos/{doc_id}/subir')
+def student_upload_documento(doc_id: int, d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    if student_access_level(student) < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+    doc = db.scalar(select(StudentDocument).where(StudentDocument.id == doc_id, StudentDocument.student_id == student.id))
+    if not doc:
+        bad('Requisito documental no encontrado.', 404)
+    if doc.estado == 'aceptado':
+        bad('Este documento ya fue aceptado por Enfermeria.', 400)
+    archivo_nombre = clean(d, 'archivo_nombre', True, 180)
+    archivo_tipo = clean(d, 'archivo_tipo', True, 80)
+    if archivo_tipo not in ('application/pdf', 'image/jpeg', 'image/png'):
+        bad('Formato no permitido. Solo se aceptan PDF, JPG o PNG.', 400)
+    raw_b64 = str(d.get('archivo_base64', '') or '').strip()
+    if ',' in raw_b64 and raw_b64.startswith('data:'):
+        raw_b64 = raw_b64.split(',', 1)[1]
+    if not raw_b64:
+        bad('No se recibio el archivo.', 400)
+    try:
+        decoded = base64.b64decode(raw_b64, validate=True)
+    except Exception:
+        bad('El archivo no es valido.', 400)
+    if len(decoded) > 1_500_000:
+        bad('El archivo supera el limite de 1.5 MB.', 413)
+    if archivo_tipo == 'application/pdf' and not decoded.startswith(b'%PDF'):
+        bad('El contenido no corresponde a un archivo PDF valido.', 400)
+    if archivo_tipo == 'image/jpeg' and not decoded.startswith(b'\xff\xd8\xff'):
+        bad('El contenido no corresponde a una imagen JPG valida.', 400)
+    if archivo_tipo == 'image/png' and not decoded.startswith(b'\x89PNG'):
+        bad('El contenido no corresponde a una imagen PNG valida.', 400)
+    doc.archivo_nombre = archivo_nombre
+    doc.archivo_tipo = archivo_tipo
+    doc.archivo_data = f'data:{archivo_tipo};base64,{raw_b64}'
+    doc.estado = 'enviado'
+    doc.updated = now()
+    db.commit()
+    return {'ok': True, 'documento': _serialize_doc(doc)}
+
+@app.get('/api/enfermeria/documentos')
+def nurse_list_documentos(estado: str = '', current=Depends(authenticated), db=Depends(db_session)):
+    q = select(StudentDocument, Student).join(Student, StudentDocument.student_id == Student.id)
+    if estado:
+        q = q.where(StudentDocument.estado == estado)
+    rows = db.execute(q.order_by(desc(StudentDocument.updated))).all()
+    return {'ok': True, 'documentos': [_serialize_doc(r, s) for r, s in rows]}
+
+@app.post('/api/enfermeria/documentos')
+def nurse_create_documento(d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    student_id = int(d.get('student_id') or 0)
+    student = db.get(Student, student_id)
+    if not student:
+        bad('Estudiante no encontrado.', 404)
+    nombre_req = clean(d, 'nombre_requisito', True, 175)
+    obs = clean(d, 'observaciones', False, 480)
+    t_now = now()
+    doc = StudentDocument(
+        student_id=student.id,
+        nombre_requisito=nombre_req,
+        estado='pendiente',
+        observaciones=obs,
+        solicitado_por=current[0].id,
+        created=t_now,
+        updated=t_now
+    )
+    db.add(doc)
+    db.add(StudentNotification(
+        student_id=student.id,
+        tipo='documento_pendiente',
+        titulo=f'Documento requerido: {nombre_req}',
+        mensaje='Enfermeria solicito adjuntar este documento en el apartado de Documentos Pendientes.' + (f' Indicacion: {obs}' if obs else '')
+    ))
+    audit(db, current[0].id, 'solicitar_documento', 'documentos_estudiante', student.id)
+    db.commit()
+    db.refresh(doc)
+    return {'ok': True, 'documento': _serialize_doc(doc, student)}
+
+@app.get('/api/enfermeria/documentos/{doc_id}/archivo')
+def nurse_get_documento_archivo(doc_id: int, current=Depends(authenticated), db=Depends(db_session)):
+    doc = db.get(StudentDocument, doc_id)
+    if not doc or not doc.archivo_data:
+        bad('Archivo no encontrado.', 404)
+    return {
+        'ok': True,
+        'archivo_nombre': doc.archivo_nombre,
+        'archivo_tipo': doc.archivo_tipo,
+        'archivo_data': doc.archivo_data
+    }
+
+@app.put('/api/enfermeria/documentos/{doc_id}')
+def nurse_update_documento(doc_id: int, d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    doc = db.get(StudentDocument, doc_id)
+    if not doc:
+        bad('Documento no encontrado.', 404)
+    nuevo_estado = clean(d, 'estado', True, 30)
+    if nuevo_estado not in ('pendiente', 'enviado', 'en_revision', 'aceptado', 'rechazado'):
+        bad('Estado invalido.', 400)
+    obs = clean(d, 'observaciones', False, 480)
+    doc.estado = nuevo_estado
+    if obs or nuevo_estado == 'rechazado':
+        doc.observaciones = obs
+    doc.updated = now()
+    db.add(StudentNotification(
+        student_id=doc.student_id,
+        tipo='documento_pendiente',
+        titulo=f'Documento {doc.nombre_requisito}: {nuevo_estado}',
+        mensaje=f'Tu documento paso a estado: {nuevo_estado}.' + (f' Observaciones: {obs}' if obs else '')
+    ))
+    audit(db, current[0].id, f'documento_{nuevo_estado}', 'documentos_estudiante', doc.id)
+    db.commit()
+    student = db.get(Student, doc.student_id)
+    return {'ok': True, 'documento': _serialize_doc(doc, student)}
 
 @app.post('/api/alumnos/consultar-estado')
 def consultar_estado_alumno(d:dict,response:Response,db=Depends(db_session)):

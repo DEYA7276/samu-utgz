@@ -232,6 +232,47 @@ class RecordProblemReport(Base):
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
+class Campana(Base):
+    __tablename__ = 'campanas_salud'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    descripcion: Mapped[str] = mapped_column(Text)
+    fecha_inicio: Mapped[str] = mapped_column(String(10), default='')
+    fecha_fin: Mapped[str] = mapped_column(String(10), default='')
+    lugar: Mapped[str] = mapped_column(String(200), default='')
+    requisitos: Mapped[str] = mapped_column(String(500), default='')
+    categoria: Mapped[str] = mapped_column(String(80), default='General', index=True)
+    estado: Mapped[str] = mapped_column(String(20), default='activa', index=True)
+    autor_id: Mapped[int | None] = mapped_column(ForeignKey('personal.id'), nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class BibliotecaArticulo(Base):
+    __tablename__ = 'biblioteca_articulos'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200), index=True)
+    categoria: Mapped[str] = mapped_column(String(80), index=True)
+    contenido: Mapped[str] = mapped_column(Text)
+    tags: Mapped[str] = mapped_column(String(300), default='')
+    publicado: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    autor_id: Mapped[int | None] = mapped_column(ForeignKey('personal.id'), nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class StudentDocument(Base):
+    __tablename__ = 'documentos_estudiante'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey('fichas_medicas.id'), index=True)
+    nombre_requisito: Mapped[str] = mapped_column(String(180))
+    estado: Mapped[str] = mapped_column(String(30), default='pendiente', index=True)
+    archivo_nombre: Mapped[str] = mapped_column(String(200), default='')
+    archivo_tipo: Mapped[str] = mapped_column(String(80), default='')
+    archivo_data: Mapped[str] = mapped_column(Text, default='')
+    observaciones: Mapped[str] = mapped_column(String(500), default='')
+    solicitado_por: Mapped[int | None] = mapped_column(ForeignKey('personal.id'), nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 engine = create_engine(DB_URL, connect_args={'check_same_thread':False} if DB_URL.startswith('sqlite') else {}, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 

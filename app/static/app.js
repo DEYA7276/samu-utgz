@@ -353,6 +353,7 @@ function studentMenu(){
     ['portal_solicitudes', 'clipboard', 'Solicitar Atencion', level >= 1],
     ['portal_mensajes', 'mail', `Buzon de Mensajes ${msgsCount > 0 ? `<span class="badge-count" style="background:#ef4444;color:#fff;font-size:0.75rem;padding:2px 7px;border-radius:10px;margin-left:6px">${msgsCount}</span>` : ''}`, level >= 1],
     ['portal_reportes', 'alert-triangle', 'Reportar Problema', level >= 1],
+    ['portal_documentos', 'clipboard', 'Documentos Pendientes', level >= 1],
     ['portal_campanas', 'heart', 'Campañas de Salud', true],
     ['portal_biblioteca', 'book', 'Biblioteca Medica', true]
   ];
@@ -641,6 +642,22 @@ function portalInicioView(data){
               : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
           </div>
         </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Requisitos</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Documentos Pendientes</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? 'Consulta y adjunta los documentos solicitados por Enfermeria.'
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_documentos">Ver documentos</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
       </div>
     </div>
   `, 'Mi Portal Estudiantil', 'Resumen general de expediente y servicios de salud');
@@ -788,76 +805,146 @@ function portalContactoView(data){
   `, 'Mis Contactos', 'Telefonos personales y familiares para casos de urgencia');
 }
 
-function portalCampanasView(){
-  const campanas = [
-    {
-      titulo: 'Jornada Universitaria de Vacunacion y Refuerzo',
-      fecha: 'Ciclo 2026',
-      desc: 'Acude a la enfermeria del campus para la aplicacion de vacunas preventivas contra Tetanos, Hepatitis B e Influenza estacional.',
-      tag: 'Prevencion'
-    },
-    {
-      titulo: 'Campaña contra el Dengue, Zika y Chikungunya',
-      fecha: 'Permanente',
-      desc: 'Revisa las medidas de patio limpio, repelente en areas verdes y eliminacion de criaderos en el campus y hogares.',
-      tag: 'Salud Ambiental'
-    },
-    {
-      titulo: 'Salud Mental y Manejo del Estres Academico',
-      fecha: 'Talleres mensuales',
-      desc: 'Canalizacion confidencial con el area psicopedagogica para tecnicas de relajacion y apoyo academico.',
-      tag: 'Bienestar Integral'
-    }
-  ];
+function portalCampanasView(data){
+  const list = (data && data.campanas) ? data.campanas : [];
+  const activas = list.filter(c => c.estado === 'activa' || c.estado === 'proxima');
+  const finalizadas = list.filter(c => c.estado === 'finalizada');
 
-  const html = campanas.map(c => `
+  const renderCard = c => `
     <div class="paper" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px">
         <h3 style="margin:0;color:var(--navy)">${escapeHtml(c.titulo)}</h3>
-        <span class="chip info">${escapeHtml(c.tag)}</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span class="chip info">${escapeHtml(c.categoria || 'General')}</span>
+          <span class="pill ${c.estado==='activa'?'success':c.estado==='proxima'?'pending':''}">${escapeHtml(c.estado)}</span>
+        </div>
       </div>
-      <p style="margin:0 0 10px;font-size:0.9rem;color:var(--navy2);line-height:1.5">${escapeHtml(c.desc)}</p>
-      <small style="color:var(--muted)">Modalidad: ${escapeHtml(c.fecha)}</small>
+      <p style="margin:0 0 10px;font-size:0.9rem;color:var(--navy2);line-height:1.5;white-space:pre-wrap">${escapeHtml(c.descripcion)}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:0.82rem;color:var(--muted)">
+        ${(c.fecha_inicio || c.fecha_fin) ? `<span><b>Fechas:</b> ${escapeHtml(c.fecha_inicio || '')}${c.fecha_fin ? ' al ' + escapeHtml(c.fecha_fin) : ''}</span>` : ''}
+        ${c.lugar ? `<span><b>Lugar:</b> ${escapeHtml(c.lugar)}</span>` : ''}
+      </div>
+      ${c.requisitos ? `<p class="hint" style="margin:8px 0 0;font-size:0.82rem"><b>Requisitos:</b> ${escapeHtml(c.requisitos)}</p>` : ''}
     </div>
-  `).join('');
+  `;
 
   return studentPortalLayout(`
-    <div style="max-width:800px;margin:0 auto">
-      <p class="muted" style="margin-bottom:20px">Iniciativas institucionales y programas de promocion de la salud organizados por la UTGZ.</p>
-      ${html}
+    <div style="max-width:820px;margin:0 auto">
+      <p class="muted" style="margin-bottom:18px">Campañas de salud oficiales publicadas y autorizadas por Enfermeria UTGZ.</p>
+      <h3 style="margin:0 0 12px;color:var(--navy)">Campañas Activas y Proximas (${activas.length})</h3>
+      ${activas.length ? activas.map(renderCard).join('') : '<div class="empty" style="margin-bottom:20px">No hay campañas activas o proximas publicadas por Enfermeria en este momento.</div>'}
+      ${finalizadas.length ? `
+        <h3 style="margin:24px 0 12px;color:var(--muted)">Campañas Finalizadas (${finalizadas.length})</h3>
+        ${finalizadas.map(renderCard).join('')}
+      ` : ''}
     </div>
   `, 'Campañas de Salud', 'Prevencion y promocion de estilos de vida saludables');
 }
 
-function portalBibliotecaView(){
-  const guias = [
-    {
-      titulo: 'Protocolo en Caso de Desmayo o Lipotimia',
-      contenido: 'Recuesta a la persona boca arriba en un lugar ventilado, eleva sus piernas a 30 cm, afloja ropa ajustada y no ofrezcas liquidos hasta su recuperacion total. Notifica a Enfermeria de inmediato.'
-    },
-    {
-      titulo: 'Atencion Inmediata de Heridas Leves y Raspaduras',
-      contenido: 'Lava la herida con abundante agua y jabon neutro. Aplica presion suave con gasa limpia si hay sangrado. Acude a Enfermeria para evaluacion y curacion antiseptica.'
-    },
-    {
-      titulo: 'Numeros de Emergencia Institucional y Local',
-      contenido: 'Enfermeria UTGZ: Edificio de Servicios Estudiantiles. Cruz Roja Gutierrez Zamora: 766 845 0005. Proteccion Civil Municipal: 911 / 766 845 0100.'
-    }
-  ];
+function getOfflineBibIds(){
+  try{ return JSON.parse(localStorage.getItem('samu_biblioteca_offline_ids')||'[]'); }catch{ return []; }
+}
+function getOfflineBibArticles(){
+  try{ return JSON.parse(localStorage.getItem('samu_biblioteca_offline_data')||'[]'); }catch{ return []; }
+}
 
-  const html = guias.map(g => `
-    <div class="paper" style="margin-bottom:16px">
-      <h3 style="margin:0 0 8px;color:var(--navy)">${escapeHtml(g.titulo)}</h3>
-      <p style="margin:0;font-size:0.9rem;color:var(--navy2);line-height:1.55">${escapeHtml(g.contenido)}</p>
-    </div>
-  `).join('');
+function portalBibliotecaView(data){
+  const onlineList = (data && data.articulos) ? data.articulos : [];
+  const offlineSaved = getOfflineBibArticles();
+  const offlineIds = new Set(getOfflineBibIds());
+  const sourceList = S.bibOnlyOffline ? offlineSaved : (onlineList.length ? onlineList : offlineSaved);
+
+  const q = (S.bibQuery || '').toLowerCase();
+  const cat = S.bibCat || '';
+  const cats = [...new Set(sourceList.map(a => a.categoria).filter(Boolean))];
+
+  const filtered = sourceList.filter(a => {
+    if(cat && a.categoria !== cat) return false;
+    if(q && !a.titulo.toLowerCase().includes(q) && !a.contenido.toLowerCase().includes(q) && !(a.tags||[]).join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const catPills = [`<button type="button" class="filter-pill ${!cat?'active':''}" data-bib-cat="">Todas</button>`]
+    .concat(cats.map(c => `<button type="button" class="filter-pill ${cat===c?'active':''}" data-bib-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`))
+    .join('');
+
+  const cardsHtml = filtered.map(a => {
+    const saved = offlineIds.has(a.id);
+    return `
+      <div class="paper" style="margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <span class="chip info" style="margin-bottom:6px">${escapeHtml(a.categoria)}</span>
+            <h3 style="margin:4px 0 0;color:var(--navy)">${escapeHtml(a.titulo)}</h3>
+          </div>
+          <button type="button" class="btn ${saved?'green':'outline'} sm" data-bib-offline="${a.id}">
+            ${saved ? 'Guardado offline' : 'Guardar offline'}
+          </button>
+        </div>
+        <p style="margin:8px 0 0;font-size:0.9rem;color:var(--navy2);line-height:1.55;white-space:pre-wrap">${escapeHtml(a.contenido)}</p>
+        ${(a.tags && a.tags.length) ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">${a.tags.map(t=>`<span class="pill" style="font-size:0.72rem">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+      </div>
+    `;
+  }).join('') || '<div class="empty">No se encontraron articulos autorizados con los filtros actuales.</div>';
 
   return studentPortalLayout(`
-    <div style="max-width:800px;margin:0 auto">
-      <p class="muted" style="margin-bottom:20px">Guias basicas de primeros auxilios y directorio medico institucional de la Universidad.</p>
-      ${html}
+    <div style="max-width:820px;margin:0 auto">
+      <div class="warning-banner" style="margin-bottom:16px">
+        Material informativo y de primeros auxilios basicos autorizado por Enfermeria UTGZ. No genera diagnosticos ni tratamientos personalizados.
+      </div>
+      <div class="paper" style="margin-bottom:16px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+          <input type="search" id="input-bib-search" value="${escapeHtml(S.bibQuery||'')}" placeholder="Buscar por tema, palabra clave..." style="flex:1;min-width:220px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
+          <button type="button" class="btn ${S.bibOnlyOffline?'green':'outline'} sm" id="btn-bib-toggle-offline">
+            Solo guardados offline (${offlineIds.size})
+          </button>
+        </div>
+        <div class="filter-pills">${catPills}</div>
+      </div>
+      ${cardsHtml}
     </div>
-  `, 'Biblioteca Medica', 'Material informativo y protocolos de primeros auxilios');
+  `, 'Biblioteca Medica', 'Prevencion, higiene, hidratacion y primeros auxilios basicos');
+}
+
+function badgeEstadoDocumento(estado){
+  switch(estado){
+    case 'pendiente': return '<span class="pill pending">Pendiente</span>';
+    case 'enviado': return '<span class="pill info">Enviado</span>';
+    case 'en_revision': return '<span class="pill info">En revision</span>';
+    case 'aceptado': return '<span class="pill success">Aceptado</span>';
+    case 'rechazado': return '<span class="pill warn">Rechazado</span>';
+    default: return `<span class="pill">${escapeHtml(estado)}</span>`;
+  }
+}
+
+function portalDocumentosView(data){
+  const list = (data && data.documentos) ? data.documentos : [];
+  const cardsHtml = list.map(d => `
+    <div class="paper" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <h4 style="margin:0;color:var(--navy)">${escapeHtml(d.nombre_requisito)}</h4>
+        ${badgeEstadoDocumento(d.estado)}
+      </div>
+      <small class="muted">Actualizado: ${escapeHtml(d.updated || d.created)}</small>
+      ${d.archivo_nombre ? `<p style="margin:8px 0 4px;font-size:0.86rem"><b>Archivo adjunto:</b> ${escapeHtml(d.archivo_nombre)}</p>` : ''}
+      ${d.observaciones ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Observaciones de Enfermeria:</b> ${escapeHtml(d.observaciones)}</small></div>` : ''}
+      ${(d.estado === 'pendiente' || d.estado === 'rechazado') ? `
+        <form class="form-subir-doc" data-doc-id="${d.id}" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style="flex:1;min-width:200px">
+          <button type="submit" class="btn green sm">Subir archivo (PDF/JPG/PNG)</button>
+        </form>
+      ` : ''}
+    </div>
+  `).join('') || '<div class="empty">No tienes documentos pendientes solicitados por Enfermeria en este momento.</div>';
+
+  return studentPortalLayout(`
+    <div style="max-width:820px;margin:0 auto">
+      <p class="muted" style="margin-bottom:18px">
+        Aqui aparecen unicamente los documentos requeridos por Enfermeria para tu expediente. Formatos permitidos: PDF, JPG o PNG (maximo 1.5 MB).
+      </p>
+      ${cardsHtml}
+    </div>
+  `, 'Documentos Pendientes', 'Entrega y validacion de requisitos documentales');
 }
 
 function portalPerfilSaludView(data){
@@ -1661,6 +1748,9 @@ function menu(){
    ['solicitudes_admin','clipboard','Solicitudes alumnos'],
    ['mensajes_admin','mail','Buzon estudiantes'],
    ['reportes_admin','info','Reportes de ficha'],
+   ['documentos_admin','fichas','Documentos alumnos'],
+   ['campanas_admin','heart','Campañas de Salud'],
+   ['biblioteca_admin','book','Biblioteca Medica'],
    ['importar','importar','Importar alumnos'],
    ['bitacora','bitacora','Bitácora'],
    ['canalizaciones','canalizaciones','Canalizaciones'],
@@ -1903,6 +1993,195 @@ function reportesAdminView(data){
     <div class="filter-pills" style="margin-bottom:16px">${pills}</div>
     ${cards}
   `, 'Reportes de Ficha Medica', 'Incidencias reportadas por estudiantes (sin cambios automaticos)');
+}
+
+function campanasAdminView(data){
+  const list = data.campanas || [];
+  const editing = S.editingCampana || null;
+
+  const cards = list.map(c => `
+    <div class="paper" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+        <div>
+          <h4 style="margin:0;color:var(--navy)">${escapeHtml(c.titulo)}</h4>
+          <small class="muted">${escapeHtml(c.categoria)} · ${escapeHtml(c.fecha_inicio||'-')} al ${escapeHtml(c.fecha_fin||'-')} · ${escapeHtml(c.lugar||'Campus UTGZ')}</small>
+        </div>
+        <span class="pill ${c.estado==='activa'?'success':c.estado==='proxima'?'pending':'warn'}">${escapeHtml(c.estado)}</span>
+      </div>
+      <p style="margin:8px 0;font-size:0.88rem;color:var(--navy2)">${escapeHtml(c.descripcion)}</p>
+      <div class="actions" style="margin-top:8px">
+        <button type="button" class="btn secondary sm" data-camp-edit="${c.id}">Editar</button>
+        ${c.estado!=='finalizada'&&c.estado!=='archivada'?`<button type="button" class="btn outline sm" data-camp-estado="finalizada" data-camp-id="${c.id}">Finalizar</button>`:''}
+        ${c.estado!=='archivada'?`<button type="button" class="btn outline sm" data-camp-archivar="${c.id}">Archivar</button>`:''}
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No hay campañas registradas.</div>';
+
+  return adminLayout(`
+    <section class="paper" style="margin-bottom:20px">
+      <span class="eyebrow">${editing ? 'Editar Campaña' : 'Nueva Campaña'}</span>
+      <h3 style="margin:6px 0 12px;color:var(--navy)">${editing ? 'Modificar Campaña de Salud' : 'Publicar Campaña de Salud'}</h3>
+      <form id="form-admin-campana" data-edit-id="${editing ? editing.id : ''}">
+        <div class="form-grid">
+          <label class="field">Titulo *
+            <input name="titulo" required maxlength="180" value="${escapeHtml(editing?.titulo||'')}">
+          </label>
+          <label class="field">Categoria
+            <select name="categoria">
+              ${['Prevencion','Vacunacion','Salud Ambiental','Bienestar Integral','Nutricion','General'].map(cat=>`<option ${editing?.categoria===cat?'selected':''}>${cat}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">Fecha inicio
+            <input type="date" name="fecha_inicio" value="${escapeHtml(editing?.fecha_inicio||'')}">
+          </label>
+          <label class="field">Fecha fin
+            <input type="date" name="fecha_fin" value="${escapeHtml(editing?.fecha_fin||'')}">
+          </label>
+          <label class="field">Lugar
+            <input name="lugar" maxlength="190" value="${escapeHtml(editing?.lugar||'')}" placeholder="Ej. Enfermeria UTGZ / Auditorio">
+          </label>
+          <label class="field">Estado
+            <select name="estado">
+              ${[['activa','Activa'],['proxima','Proxima'],['finalizada','Finalizada'],['archivada','Archivada']].map(([v,l])=>`<option value="${v}" ${editing?.estado===v?'selected':''}>${l}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field" style="grid-column:1/-1">Requisitos
+            <input name="requisitos" maxlength="480" value="${escapeHtml(editing?.requisitos||'')}" placeholder="Ej. Presentar credencial escolar o cartilla">
+          </label>
+          <label class="field" style="grid-column:1/-1">Descripcion *
+            <textarea name="descripcion" rows="3" required maxlength="2000">${escapeHtml(editing?.descripcion||'')}</textarea>
+          </label>
+        </div>
+        <div class="actions" style="margin-top:14px">
+          <button type="submit" class="btn green sm">${editing ? 'Guardar cambios' : 'Publicar campaña'}</button>
+          ${editing ? `<button type="button" class="btn outline sm" id="btn-cancel-camp-edit">Cancelar edicion</button>` : ''}
+        </div>
+      </form>
+    </section>
+    ${cards}
+  `, 'Campañas de Salud', 'Administracion de campañas universitarias visibles en el portal estudiantil');
+}
+
+function bibliotecaAdminView(data){
+  const list = data.articulos || [];
+  const editing = S.editingArticulo || null;
+
+  const cards = list.map(a => `
+    <div class="paper" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+        <div>
+          <span class="chip info">${escapeHtml(a.categoria)}</span>
+          <h4 style="margin:6px 0 0;color:var(--navy)">${escapeHtml(a.titulo)}</h4>
+        </div>
+        <span class="pill ${a.publicado?'success':'warn'}">${a.publicado?'Publicado':'Oculto'}</span>
+      </div>
+      <p style="margin:8px 0;font-size:0.86rem;color:var(--navy2);white-space:pre-wrap">${escapeHtml(a.contenido.slice(0,220))}${a.contenido.length>220?'...':''}</p>
+      <div class="actions" style="margin-top:8px">
+        <button type="button" class="btn secondary sm" data-bib-edit="${a.id}">Editar</button>
+        ${a.publicado ? `<button type="button" class="btn outline sm" data-bib-unpub="${a.id}">Ocultar</button>` : ''}
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No hay articulos en la biblioteca todavia.</div>';
+
+  return adminLayout(`
+    <section class="paper" style="margin-bottom:20px">
+      <span class="eyebrow">${editing ? 'Editar Articulo' : 'Nuevo Articulo'}</span>
+      <h3 style="margin:6px 0 12px;color:var(--navy)">${editing ? 'Modificar Articulo Informativo' : 'Publicar Articulo en Biblioteca'}</h3>
+      <form id="form-admin-articulo" data-edit-id="${editing ? editing.id : ''}">
+        <div class="form-grid">
+          <label class="field">Titulo *
+            <input name="titulo" required maxlength="180" value="${escapeHtml(editing?.titulo||'')}">
+          </label>
+          <label class="field">Categoria *
+            <select name="categoria" required>
+              ${['Primeros Auxilios','Prevencion','Higiene','Hidratacion','Salud Mental','Emergencias'].map(cat=>`<option ${editing?.categoria===cat?'selected':''}>${cat}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">Etiquetas (separadas por coma)
+            <input name="tags" maxlength="290" value="${escapeHtml((editing?.tags||[]).join(', '))}" placeholder="Ej. desmayo, calor, primeros auxilios">
+          </label>
+          <label class="field" style="display:flex;align-items:center;gap:8px;padding-top:24px">
+            <input type="checkbox" name="publicado" ${editing ? (editing.publicado?'checked':'') : 'checked'}> Publicado para estudiantes
+          </label>
+          <label class="field" style="grid-column:1/-1">Contenido informativo autorizado *
+            <textarea name="contenido" rows="4" required maxlength="8000">${escapeHtml(editing?.contenido||'')}</textarea>
+          </label>
+        </div>
+        <div class="actions" style="margin-top:14px">
+          <button type="submit" class="btn green sm">${editing ? 'Guardar cambios' : 'Publicar articulo'}</button>
+          ${editing ? `<button type="button" class="btn outline sm" id="btn-cancel-bib-edit">Cancelar edicion</button>` : ''}
+        </div>
+      </form>
+    </section>
+    ${cards}
+  `, 'Biblioteca Medica', 'Contenido educativo revisado y autorizado por Enfermeria');
+}
+
+function documentosAdminView(data, students){
+  const list = data.documentos || [];
+  const filter = S.docFilter || '';
+  const filtered = filter ? list.filter(d => d.estado === filter) : list;
+
+  const pills = [
+    ['', `Todos (${list.length})`],
+    ['pendiente', `Pendientes (${list.filter(d=>d.estado==='pendiente').length})`],
+    ['enviado', `Enviados (${list.filter(d=>d.estado==='enviado').length})`],
+    ['en_revision', `En revision (${list.filter(d=>d.estado==='en_revision').length})`],
+    ['aceptado', `Aceptados (${list.filter(d=>d.estado==='aceptado').length})`],
+    ['rechazado', `Rechazados (${list.filter(d=>d.estado==='rechazado').length})`]
+  ].map(([v,l])=>`<button type="button" class="filter-pill ${filter===v?'active':''}" data-doc-filter="${v}">${l}</button>`).join('');
+
+  const studentOpts = (students || []).map(s => `<option value="${s.id}">${escapeHtml(s.nombre_aspirante)} (${escapeHtml(s.matricula||'Sin matricula')})</option>`).join('');
+
+  const cards = filtered.map(d => `
+    <div class="paper" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+        <div>
+          <strong style="color:var(--navy)">${escapeHtml(d.nombre_estudiante||'')}</strong>
+          <small class="muted" style="margin-left:6px">(${escapeHtml(d.matricula||'')})</small>
+          <div style="font-weight:600;color:var(--sea);margin-top:4px">${escapeHtml(d.nombre_requisito)}</div>
+        </div>
+        ${badgeEstadoDocumento(d.estado)}
+      </div>
+      ${d.archivo_nombre ? `<p style="margin:6px 0;font-size:0.85rem"><b>Archivo:</b> ${escapeHtml(d.archivo_nombre)} (${escapeHtml(d.archivo_tipo)})</p>` : '<p class="hint" style="margin:6px 0">El estudiante aun no ha adjuntado archivo.</p>'}
+      ${d.observaciones ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Observaciones:</b> ${escapeHtml(d.observaciones)}</small></div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <input type="text" data-doc-obs="${d.id}" placeholder="Observaciones para el estudiante..." style="flex:1;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
+        ${d.tiene_archivo ? `<button type="button" class="btn secondary sm" data-doc-view="${d.id}">Ver archivo</button>` : ''}
+        ${d.estado==='enviado' ? `<button type="button" class="btn outline sm" data-doc-action="en_revision" data-doc-id="${d.id}">En revision</button>` : ''}
+        ${(d.estado==='enviado'||d.estado==='en_revision') ? `<button type="button" class="btn green sm" data-doc-action="aceptado" data-doc-id="${d.id}">Aceptar</button>` : ''}
+        ${(d.estado==='enviado'||d.estado==='en_revision') ? `<button type="button" class="btn outline sm" data-doc-action="rechazado" data-doc-id="${d.id}">Rechazar</button>` : ''}
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No hay documentos en esta categoria.</div>';
+
+  return adminLayout(`
+    <section class="paper" style="margin-bottom:20px">
+      <span class="eyebrow">Solicitar Requisito Documental</span>
+      <h3 style="margin:6px 0 12px;color:var(--navy)">Asignar Documento Pendiente a Estudiante</h3>
+      <form id="form-admin-doc-req">
+        <div class="form-grid">
+          <label class="field">Estudiante *
+            <select name="student_id" required>
+              <option value="">Selecciona un estudiante...</option>
+              ${studentOpts}
+            </select>
+          </label>
+          <label class="field">Documento requerido *
+            <input name="nombre_requisito" required maxlength="175" placeholder="Ej. Constancia vigencia IMSS / Certificado medico">
+          </label>
+          <label class="field" style="grid-column:1/-1">Indicaciones opcionales
+            <input name="observaciones" maxlength="480" placeholder="Ej. Subir en formato PDF legible">
+          </label>
+        </div>
+        <div class="actions" style="margin-top:12px">
+          <button type="submit" class="btn green sm">Solicitar documento</button>
+        </div>
+      </form>
+    </section>
+    <div class="filter-pills" style="margin-bottom:16px">${pills}</div>
+    ${cards}
+  `, 'Documentos de Estudiantes', 'Revision y validacion de documentos requeridos por Enfermeria');
 }
 
 function dashboard(d){
@@ -2639,13 +2918,36 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
  if(v==='portal_campanas'){
    if(!S.studentData){await view('login_estudiante');return}
    history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=portalCampanasView();
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando campañas...</p></div>','Campañas de Salud','Prevencion y promocion de la salud');
+   try{
+     const data=await api('/api/campanas');
+     root.innerHTML=portalCampanasView(data);
+   }catch(e){root.innerHTML=portalCampanasView({campanas:[]});}
    return;
  }
  if(v==='portal_biblioteca'){
    if(!S.studentData){await view('login_estudiante');return}
    history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=portalBibliotecaView();
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando biblioteca...</p></div>','Biblioteca Medica','Primeros auxilios y prevencion');
+   try{
+     const data=await api('/api/biblioteca');
+     S.bibData=data;
+     root.innerHTML=portalBibliotecaView(data);
+   }catch(e){
+     S.bibData={articulos:getOfflineBibArticles()};
+     root.innerHTML=portalBibliotecaView(S.bibData);
+   }
+   return;
+ }
+ if(v==='portal_documentos'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando documentos...</p></div>','Documentos Pendientes','Requisitos documentales');
+   try{
+     const data=await studentApi('/api/estudiante/documentos');
+     root.innerHTML=portalDocumentosView(data);
+   }catch(e){parseErr(e);root.innerHTML=portalDocumentosView({documentos:[]});}
    return;
  }
  if(v==='portal_perfil'){
@@ -2735,6 +3037,13 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
     html=mensajesAdminView(S.conversaciones, S.activeConv);
   }
   if(v==='reportes_admin'){const data=await api('/api/enfermeria/reportes');S.reportesData=data;html=reportesAdminView(data)}
+  if(v==='campanas_admin'){const data=await api('/api/enfermeria/campanas');S.campanasAdminData=data;html=campanasAdminView(data)}
+  if(v==='biblioteca_admin'){const data=await api('/api/enfermeria/biblioteca');S.bibliotecaAdminData=data;html=bibliotecaAdminView(data)}
+  if(v==='documentos_admin'){
+    const [data, studs]=await Promise.all([api('/api/enfermeria/documentos'), api('/api/estudiantes')]);
+    S.docsAdminData=data;S.students=studs;
+    html=documentosAdminView(data, studs);
+  }
   if(html){root.innerHTML=html;setupSignatures()}
  }catch(e){root.innerHTML=adminLayout(`<section class="paper"><div class="warning-banner">${escapeHtml(e.message)}</div><button class="btn secondary" data-view="dashboard">Volver al inicio</button></section>`,'Error','No se pudo cargar el módulo')}
 }
@@ -2799,7 +3108,16 @@ document.addEventListener('change',async e=>{
  }
 });
 
-document.addEventListener('input',e=>{if(e.target?.name==='fecha_nacimiento')updateAge()});
+document.addEventListener('input',e=>{
+  if(e.target?.name==='fecha_nacimiento')updateAge();
+  if(e.target?.id==='input-bib-search'){
+    S.bibQuery=e.target.value||'';
+    const pos=e.target.selectionStart||S.bibQuery.length;
+    $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
+    const inp=$('#input-bib-search');
+    if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch{}}
+  }
+});
 
 document.addEventListener('click',async e=>{
  const targetEl=e.target;
@@ -2891,6 +3209,128 @@ document.addEventListener('click',async e=>{
      await api(`/api/enfermeria/reportes/${id}`,{method:'PUT',data:{estado,resolucion_nota:nota}});
      toast(`Reporte actualizado a ${estado}.`);
      await view('reportes_admin');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const bibCatBtn=e.target.closest('[data-bib-cat]');
+ if(bibCatBtn){
+   S.bibCat=bibCatBtn.dataset.bibCat;
+   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
+   return;
+ }
+ if(targetEl.id==='btn-bib-toggle-offline'){
+   S.bibOnlyOffline=!S.bibOnlyOffline;
+   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
+   return;
+ }
+ const bibOffBtn=e.target.closest('[data-bib-offline]');
+ if(bibOffBtn){
+   const id=Number(bibOffBtn.dataset.bibOffline);
+   let ids=getOfflineBibIds();
+   let arts=getOfflineBibArticles();
+   if(ids.includes(id)){
+     ids=ids.filter(x=>x!==id);
+     arts=arts.filter(x=>x.id!==id);
+     toast('Articulo quitado de consulta offline.');
+   }else{
+     const found=(S.bibData?.articulos||[]).find(x=>x.id===id);
+     if(found){ids.push(id);arts.push(found);}
+     toast('Articulo guardado para consulta offline.');
+   }
+   try{localStorage.setItem('samu_biblioteca_offline_ids',JSON.stringify(ids));localStorage.setItem('samu_biblioteca_offline_data',JSON.stringify(arts));}catch{}
+   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
+   return;
+ }
+ const campEditBtn=e.target.closest('[data-camp-edit]');
+ if(campEditBtn){
+   const id=Number(campEditBtn.dataset.campEdit);
+   S.editingCampana=(S.campanasAdminData?.campanas||[]).find(c=>c.id===id)||null;
+   $('#app').innerHTML=campanasAdminView(S.campanasAdminData||{campanas:[]});
+   return;
+ }
+ if(targetEl.id==='btn-cancel-camp-edit'){
+   S.editingCampana=null;
+   $('#app').innerHTML=campanasAdminView(S.campanasAdminData||{campanas:[]});
+   return;
+ }
+ const campEstBtn=e.target.closest('[data-camp-estado]');
+ if(campEstBtn){
+   const id=Number(campEstBtn.dataset.campId);
+   const camp=(S.campanasAdminData?.campanas||[]).find(c=>c.id===id);
+   if(camp){
+     try{
+       await api(`/api/enfermeria/campanas/${id}`,{method:'PUT',data:Object.assign({},camp,{estado:campEstBtn.dataset.campEstado})});
+       toast('Estado de campaña actualizado.');
+       await view('campanas_admin');
+     }catch(err){parseErr(err)}
+   }
+   return;
+ }
+ const campArchBtn=e.target.closest('[data-camp-archivar]');
+ if(campArchBtn){
+   const id=Number(campArchBtn.dataset.campArchivar);
+   try{
+     await api(`/api/enfermeria/campanas/${id}`,{method:'DELETE'});
+     toast('Campaña archivada.');
+     await view('campanas_admin');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const bibEditBtn=e.target.closest('[data-bib-edit]');
+ if(bibEditBtn){
+   const id=Number(bibEditBtn.dataset.bibEdit);
+   S.editingArticulo=(S.bibliotecaAdminData?.articulos||[]).find(a=>a.id===id)||null;
+   $('#app').innerHTML=bibliotecaAdminView(S.bibliotecaAdminData||{articulos:[]});
+   return;
+ }
+ if(targetEl.id==='btn-cancel-bib-edit'){
+   S.editingArticulo=null;
+   $('#app').innerHTML=bibliotecaAdminView(S.bibliotecaAdminData||{articulos:[]});
+   return;
+ }
+ const bibUnpubBtn=e.target.closest('[data-bib-unpub]');
+ if(bibUnpubBtn){
+   const id=Number(bibUnpubBtn.dataset.bibUnpub);
+   try{
+     await api(`/api/enfermeria/biblioteca/${id}`,{method:'DELETE'});
+     toast('Articulo ocultado del portal estudiantil.');
+     await view('biblioteca_admin');
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const docFilterBtn=e.target.closest('[data-doc-filter]');
+ if(docFilterBtn){
+   S.docFilter=docFilterBtn.dataset.docFilter;
+   $('#app').innerHTML=documentosAdminView(S.docsAdminData||{documentos:[]},S.students||[]);
+   return;
+ }
+ const docViewBtn=e.target.closest('[data-doc-view]');
+ if(docViewBtn){
+   const id=docViewBtn.dataset.docView;
+   try{
+     const res=await api(`/api/enfermeria/documentos/${id}/archivo`);
+     const w=window.open('','_blank');
+     if(w){
+       if(res.archivo_tipo==='application/pdf'){
+         w.document.write(`<iframe src="${res.archivo_data}" style="width:100%;height:100vh;border:0"></iframe>`);
+       }else{
+         w.document.write(`<img src="${res.archivo_data}" style="max-width:100%">`);
+       }
+     }else{
+       const a=document.createElement('a');a.href=res.archivo_data;a.download=res.archivo_nombre||'documento';a.click();
+     }
+   }catch(err){parseErr(err)}
+   return;
+ }
+ const docActionBtn=e.target.closest('[data-doc-action]');
+ if(docActionBtn){
+   const id=docActionBtn.dataset.docId;
+   const estado=docActionBtn.dataset.docAction;
+   const obs=$(`[data-doc-obs="${id}"]`)?.value?.trim()||'';
+   try{
+     await api(`/api/enfermeria/documentos/${id}`,{method:'PUT',data:{estado,observaciones:obs}});
+     toast(`Documento marcado como ${estado}.`);
+     await view('documentos_admin');
    }catch(err){parseErr(err)}
    return;
  }
@@ -3363,6 +3803,102 @@ document.addEventListener('submit',async e=>{
    finally{if(btn)btn.disabled=false}
    return;
  }
+ if(form.classList.contains('form-subir-doc')){
+   e.preventDefault();
+   const docId=form.dataset.docId;
+   const file=form.querySelector('input[type=file]')?.files?.[0];
+   if(!file){toast('Selecciona un archivo.',true);return}
+   if(file.size > 1500000){toast('El archivo supera 1.5 MB.',true);return}
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const dataUri=await new Promise((resolve,reject)=>{
+       const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
+     });
+     await studentApi(`/api/estudiante/documentos/${docId}/subir`,{
+       method:'POST',
+       data:{archivo_nombre:file.name,archivo_tipo:file.type,archivo_base64:dataUri}
+     });
+     toast('Documento enviado a Enfermeria.');
+     await view('portal_documentos');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-admin-campana'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const editId=form.dataset.editId;
+     const payload={
+       titulo:(form.elements.titulo?.value||'').trim(),
+       categoria:(form.elements.categoria?.value||'General').trim(),
+       fecha_inicio:(form.elements.fecha_inicio?.value||'').trim(),
+       fecha_fin:(form.elements.fecha_fin?.value||'').trim(),
+       lugar:(form.elements.lugar?.value||'').trim(),
+       estado:(form.elements.estado?.value||'activa').trim(),
+       requisitos:(form.elements.requisitos?.value||'').trim(),
+       descripcion:(form.elements.descripcion?.value||'').trim()
+     };
+     if(editId){
+       await api(`/api/enfermeria/campanas/${editId}`,{method:'PUT',data:payload});
+       S.editingCampana=null;
+       toast('Campaña actualizada.');
+     }else{
+       await api('/api/enfermeria/campanas',{method:'POST',data:payload});
+       toast('Campaña publicada.');
+     }
+     await view('campanas_admin');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-admin-articulo'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     const editId=form.dataset.editId;
+     const payload={
+       titulo:(form.elements.titulo?.value||'').trim(),
+       categoria:(form.elements.categoria?.value||'').trim(),
+       tags:(form.elements.tags?.value||'').trim(),
+       publicado:!!form.elements.publicado?.checked,
+       contenido:(form.elements.contenido?.value||'').trim()
+     };
+     if(editId){
+       await api(`/api/enfermeria/biblioteca/${editId}`,{method:'PUT',data:payload});
+       S.editingArticulo=null;
+       toast('Articulo actualizado.');
+     }else{
+       await api('/api/enfermeria/biblioteca',{method:'POST',data:payload});
+       toast('Articulo publicado.');
+     }
+     await view('biblioteca_admin');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-admin-doc-req'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn)btn.disabled=true;
+   try{
+     await api('/api/enfermeria/documentos',{
+       method:'POST',
+       data:{
+         student_id:Number(form.elements.student_id?.value||0),
+         nombre_requisito:(form.elements.nombre_requisito?.value||'').trim(),
+         observaciones:(form.elements.observaciones?.value||'').trim()
+       }
+     });
+     toast('Requisito documental asignado al estudiante.');
+     await view('documentos_admin');
+   }catch(err){parseErr(err)}
+   finally{if(btn)btn.disabled=false}
+   return;
+ }
  if(!['login-form','student-form','validate-form','student-email-form','bitacora-form','referral-form','inventory-form','contact-form','send-referral-form','edit-fiche-form','form-verificar-consulta','form-cambiar-estado'].includes(form.id))return;e.preventDefault();const btn=form.querySelector('button[type=submit],button:not([type])');if(btn)btn.disabled=true;
  try{
   if(form.id==='form-verificar-consulta'){
@@ -3687,6 +4223,9 @@ document.addEventListener('drop',async e=>{
  else if(path === '/solicitudes_admin') { if(S.user) view('solicitudes_admin'); else view('login'); }
  else if(path === '/mensajes_admin') { if(S.user) view('mensajes_admin'); else view('login'); }
  else if(path === '/reportes_admin') { if(S.user) view('reportes_admin'); else view('login'); }
+ else if(path === '/campanas_admin') { if(S.user) view('campanas_admin'); else view('login'); }
+ else if(path === '/biblioteca_admin') { if(S.user) view('biblioteca_admin'); else view('login'); }
+ else if(path === '/documentos_admin') { if(S.user) view('documentos_admin'); else view('login'); }
  else if(path === '/enfermeria' || path === '/dashboard') { if(S.user) view('dashboard'); else view('login'); }
  else if(path === '/login') { if(S.user) view('dashboard'); else view('login'); }
  else {
