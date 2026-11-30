@@ -1821,6 +1821,7 @@ def nurse_update_solicitud(req_id: int, d: dict, current=Depends(authenticated),
     ))
     audit(db, current[0].id, f'solicitud_{nuevo_estado}', 'solicitudes_atencion', req.id)
     db.commit()
+    send_push_to_student(req.student_id, f'Solicitud {req.folio}', f'Tu solicitud paso a estado: {nuevo_estado}.', db)
     student = db.get(Student, req.student_id)
     return {'ok': True, 'solicitud': _serialize_solicitud(req, student)}
 
@@ -1972,6 +1973,7 @@ def nurse_send_mensaje(student_id: int, d: dict, current=Depends(authenticated),
     audit(db, current[0].id, 'mensaje_enviado', 'mensajes_seguros', student.id)
     db.commit()
     db.refresh(msg)
+    send_push_to_student(student.id, 'Nuevo mensaje de Enfermeria', 'Tienes una respuesta nueva en tu Buzon de Mensajes Seguros.', db)
     return {
         'ok': True,
         'mensaje': {
