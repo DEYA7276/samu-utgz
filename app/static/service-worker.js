@@ -1,5 +1,5 @@
-﻿// Service Worker PWA para SAMU UTGZ - Soporte Offline y Cache Resiliente
-const CACHE = 'samu-pwa-v3.0.6';
+// Service Worker PWA para SAMU UTGZ - Soporte Offline y Cache Resiliente
+const CACHE = 'samu-pwa-v3.0.7';
 const ASSETS = [
   '/',
   '/index.html',

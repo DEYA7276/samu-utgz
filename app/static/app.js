@@ -747,30 +747,35 @@ function portalCredencialView(data){
 
 function portalAvisosView(data){
   const avisos = data.avisos || [];
+  const noLeidos = avisos.filter(a => !a.leido).length;
   const avisosHtml = avisos.map(av => `
-    <div class="notice-card" style="border-left-color: ${av.leido ? 'var(--line)' : 'var(--sea)'}">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <div style="display:flex;align-items:center;gap:8px">
-          ${!av.leido ? '<span class="status-dot green"></span>' : ''}
-          <strong style="color:var(--navy);font-size:0.95rem">${escapeHtml(av.titulo)}</strong>
+    <div class="paper" style="margin-bottom:12px;border-left:3px solid ${av.leido ? 'var(--line)' : 'var(--sea)'}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+            ${!av.leido ? '<span class="status-dot green" title="No leido"></span>' : '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line)"></span>'}
+            <strong style="color:var(--navy);font-size:0.95rem">${escapeHtml(av.titulo)}</strong>
+          </div>
+          <p style="margin:0 0 8px;font-size:0.88rem;color:var(--navy2);line-height:1.5">${escapeHtml(av.mensaje)}</p>
+          <small style="color:var(--muted);font-size:0.75rem">${escapeHtml(av.fecha)}</small>
         </div>
-        <small style="color:var(--muted);font-size:0.75rem">${escapeHtml(av.fecha)}</small>
+        ${!av.leido ? `<button type="button" class="btn outline sm" data-marcar-aviso="${av.id}" style="white-space:nowrap;flex-shrink:0">Marcar leido</button>` : '<span style="font-size:0.75rem;color:var(--muted);flex-shrink:0;padding-top:2px">Leido</span>'}
       </div>
-      <p style="margin:4px 0 0;font-size:0.88rem;color:var(--navy2);line-height:1.45">${escapeHtml(av.mensaje)}</p>
     </div>
   `).join('') || '<div class="empty">No tienes avisos registrados en tu expediente.</div>';
 
   return studentPortalLayout(`
     <div style="max-width:800px;margin:0 auto">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <span class="eyebrow">Comunicaciones Oficiales</span>
-        ${avisos.some(a => !a.leido) ? `
-          <button type="button" class="btn outline sm" id="btn-marcar-avisos-leidos">Marcar todos como leidos</button>
-        ` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+        <div>
+          <span class="eyebrow">Comunicaciones Oficiales</span>
+          ${noLeidos > 0 ? `<span class="chip info" style="margin-left:8px">${noLeidos} sin leer</span>` : ''}
+        </div>
+        ${noLeidos > 0 ? `<button type="button" class="btn outline sm" id="btn-marcar-avisos-leidos">Marcar todos como leidos</button>` : ''}
       </div>
-      <div>${avisosHtml}</div>
+      <div id="avisos-lista">${avisosHtml}</div>
     </div>
-  `, 'Centro de Avisos', 'Notificaciones del personal de salud sobre tu ficha medica');
+  `, 'Centro de Avisos', 'Notificaciones del personal de salud sobre tu expediente');
 }
 
 function portalContactoView(data){
@@ -780,26 +785,49 @@ function portalContactoView(data){
         <span class="eyebrow">Actualizacion Segura</span>
         <h2 style="margin:6px 0 10px;color:var(--navy)">Datos de Contacto de Emergencia</h2>
         <p class="hint" style="margin-bottom:20px">
-          Manten al dia tus numeros de emergencia personales y de tu tutor sin necesidad de acudir al consultorio.
+          Manten al dia tus numeros de emergencia personales y de tu tutor. Se enviara un codigo de verificacion a tu correo para confirmar el cambio.
         </p>
-        
-        <form id="form-actualizar-datos-estudiante">
-          <div class="form-grid" style="grid-template-columns:1fr">
-            <label class="field">Mi telefono celular personal
-              <input type="tel" name="telefono_personal" value="${escapeHtml(data.telefono_personal||'')}" placeholder="Ej. 7661234567">
-            </label>
-            <label class="field">Nombre del padre, madre o tutor responsable
-              <input type="text" name="nombre_contacto_emergencia" value="${escapeHtml(data.nombre_contacto_emergencia||'')}" required>
-            </label>
-            <label class="field">Telefono de emergencia del contacto/tutor
-              <input type="tel" name="telefono_contacto_emergencia" value="${escapeHtml(data.telefono_contacto_emergencia||'')}" required>
-            </label>
+
+        <!-- Paso 1: formulario de datos -->
+        <div id="contacto-paso1">
+          <form id="form-contacto-paso1">
+            <div class="form-grid" style="grid-template-columns:1fr">
+              <label class="field">Mi telefono celular personal
+                <input type="tel" name="telefono_personal" value="${escapeHtml(data.telefono_personal||'')}" placeholder="Ej. 7661234567">
+              </label>
+              <label class="field">Nombre del padre, madre o tutor responsable
+                <input type="text" name="nombre_contacto_emergencia" value="${escapeHtml(data.nombre_contacto_emergencia||'')}" required>
+              </label>
+              <label class="field">Telefono de emergencia del contacto/tutor
+                <input type="tel" name="telefono_contacto_emergencia" value="${escapeHtml(data.telefono_contacto_emergencia||'')}" required>
+              </label>
+            </div>
+            <div class="actions" style="margin-top:22px">
+              <button type="submit" class="btn green sm">Continuar y verificar</button>
+              <button type="button" class="btn secondary sm" data-view="portal_inicio">Cancelar</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Paso 2: verificacion OTP -->
+        <div id="contacto-paso2" style="display:none">
+          <div class="paper" style="background:var(--bg2);border:1px solid var(--line);margin-bottom:16px">
+            <p style="margin:0;font-size:0.9rem;color:var(--navy2)">
+              Se envio un codigo de 6 digitos a tu correo institucional. Ingresalo para confirmar los cambios.
+            </p>
           </div>
-          <div class="actions" style="margin-top:22px">
-            <button type="submit" class="btn green sm">Guardar cambios de contacto</button>
-            <button type="button" class="btn secondary sm" data-view="portal_inicio">Cancelar</button>
-          </div>
-        </form>
+          <form id="form-contacto-paso2">
+            <label class="field">Codigo de verificacion
+              <input type="text" id="input-otp-contacto" name="otp" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="font-size:1.5rem;letter-spacing:6px;text-align:center;max-width:200px">
+            </label>
+            <div class="actions" style="margin-top:18px">
+              <button type="submit" class="btn green sm">Confirmar y guardar</button>
+              <button type="button" id="btn-contacto-reenviar" class="btn outline sm">Reenviar codigo</button>
+              <button type="button" id="btn-contacto-volver" class="btn secondary sm">Volver</button>
+            </div>
+          </form>
+        </div>
+
       </section>
     </div>
   `, 'Mis Contactos', 'Telefonos personales y familiares para casos de urgencia');
@@ -3179,6 +3207,57 @@ document.addEventListener('click',async e=>{
    }catch(err){parseErr(err)}
    return;
  }
+ const marcarAvisoBtn=e.target.closest('[data-marcar-aviso]');
+ if(marcarAvisoBtn){
+   const avisoId=marcarAvisoBtn.dataset.marcarAviso;
+   try{
+     marcarAvisoBtn.disabled=true;
+     marcarAvisoBtn.textContent='...';
+     await studentApi(`/api/estudiante/avisos/${avisoId}/leer`,{method:'POST'});
+     if(S.studentData?.avisos){
+       const av=S.studentData.avisos.find(a=>String(a.id)===String(avisoId));
+       if(av){av.leido=true;}
+       S.studentData.avisos_no_leidos=S.studentData.avisos.filter(a=>!a.leido).length;
+       try{
+         sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+         localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+       }catch{}
+     }
+     // actualizar badge del menu sin recargar
+     const badge=$('#menu-badge-avisos');
+     const count=S.studentData?.avisos_no_leidos||0;
+     if(badge){badge.textContent=count>0?count:'';badge.style.display=count>0?'':'none';}
+     // actualizar solo la tarjeta del aviso en el DOM
+     const card=marcarAvisoBtn.closest('.paper');
+     if(card){
+       card.style.borderLeftColor='var(--line)';
+       marcarAvisoBtn.replaceWith(Object.assign(document.createElement('span'),{textContent:'Leido',style:'font-size:0.75rem;color:var(--muted);flex-shrink:0;padding-top:2px'}));
+       const dot=card.querySelector('.status-dot');
+       if(dot){dot.style.background='var(--line)';}
+     }
+     // ocultar boton "marcar todos" si ya no hay sin leer
+     if((S.studentData?.avisos_no_leidos||0)===0){
+       const btnTodos=$('#btn-marcar-avisos-leidos');
+       if(btnTodos)btnTodos.style.display='none';
+       const badge2=$('#avisos-badge-count');
+       if(badge2)badge2.style.display='none';
+     }
+   }catch(err){parseErr(err);if(marcarAvisoBtn){marcarAvisoBtn.disabled=false;marcarAvisoBtn.textContent='Marcar leido';}}
+   return;
+ }
+ if(targetEl.id==='btn-contacto-volver'){
+   const p1=$('#contacto-paso1');const p2=$('#contacto-paso2');
+   if(p1)p1.style.display='';if(p2)p2.style.display='none';
+   return;
+ }
+ if(targetEl.id==='btn-contacto-reenviar'){
+   try{
+     targetEl.disabled=true;targetEl.textContent='Enviando...';
+     await studentApi('/api/estudiante/datos-contacto/solicitar-otp',{method:'POST'});
+     toast('Codigo reenviado a tu correo.');
+   }catch(err){parseErr(err);}finally{targetEl.disabled=false;targetEl.textContent='Reenviar codigo';}
+   return;
+ }
  const cancelSolBtn=e.target.closest('[data-cancel-solicitud]');
  if(cancelSolBtn){
    const id=cancelSolBtn.dataset.cancelSolicitud;
@@ -3736,6 +3815,52 @@ document.addEventListener('submit',async e=>{
      await view('portal_inicio');
    }catch(err){parseErr(err)}
    finally{if(btn)btn.disabled=false}
+   return;
+ }
+ if(form.id==='form-contacto-paso1'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn){btn.disabled=true;btn.textContent='Enviando codigo...';}
+   try{
+     // guardar datos temporalmente en S
+     S._contactoDraft={
+       telefono_personal:(form.elements.telefono_personal?.value||'').trim(),
+       nombre_contacto_emergencia:(form.elements.nombre_contacto_emergencia?.value||'').trim(),
+       telefono_contacto_emergencia:(form.elements.telefono_contacto_emergencia?.value||'').trim()
+     };
+     await studentApi('/api/estudiante/datos-contacto/solicitar-otp',{method:'POST'});
+     // mostrar paso 2
+     const p1=$('#contacto-paso1');const p2=$('#contacto-paso2');
+     if(p1)p1.style.display='none';if(p2)p2.style.display='';
+     const otpInput=$('#input-otp-contacto');if(otpInput)otpInput.focus();
+     toast('Codigo enviado a tu correo institucional.');
+   }catch(err){parseErr(err);}
+   finally{if(btn){btn.disabled=false;btn.textContent='Continuar y verificar';}}
+   return;
+ }
+ if(form.id==='form-contacto-paso2'){
+   e.preventDefault();
+   const btn=form.querySelector('button[type=submit]');
+   if(btn){btn.disabled=true;btn.textContent='Verificando...';}
+   try{
+     const otp=(form.elements.otp?.value||'').trim();
+     const draft=S._contactoDraft||{};
+     const res=await studentApi('/api/estudiante/datos-contacto-verificado',{
+       method:'PUT',
+       data:{otp,...draft}
+     });
+     if(S.studentData){
+       Object.assign(S.studentData,draft);
+       try{
+         sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+         localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));
+       }catch{}
+     }
+     S._contactoDraft=null;
+     toast(res.mensaje||'Datos de contacto actualizados correctamente.');
+     await view('portal_inicio');
+   }catch(err){parseErr(err);}
+   finally{if(btn){btn.disabled=false;btn.textContent='Confirmar y guardar';}}
    return;
  }
  if(form.id==='form-actualizar-datos-estudiante'){
