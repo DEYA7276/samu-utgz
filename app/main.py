@@ -1515,6 +1515,85 @@ def student_logout(response: Response, auth: tuple[Student, StudentSession] = De
     response.delete_cookie('samu_student_token')
     return {'ok': True}
 
+@app.get('/api/estudiante/perfil-salud')
+def student_perfil_salud(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    level = student_access_level(student)
+    if level < 1:
+        bad('Se requiere una ficha medica registrada.', 403)
+
+    datos = dict(student.datos or {})
+
+    secciones = {
+        'Datos Personales': ['fecha_nacimiento', 'sexo', 'programa_educativo', 'grupo'],
+        'Contacto Personal': ['telefono_celular', 'telefono_aspirante'],
+        'Contacto de Emergencia': ['nombre_padre_tutor', 'telefono_padre_tutor'],
+        'Medico de Cabecera': ['nombre_medico', 'telefono_medico'],
+    }
+
+    campos_clinicos_ocultos = [
+        'antecedentes_familiares', 'antecedentes_personales',
+        'alergia_medicamentos', 'alergia_alimentos', 'alergia_plantas',
+        'padecimientos', 'tratamiento_medico', 'control_preventivo'
+    ]
+
+    def campo_completado(val):
+        if val is None or val == '':
+            return False
+        if isinstance(val, list):
+            return len(val) > 0
+        return True
+
+    resultado_secciones = {}
+    total_campos = 0
+    campos_completados = 0
+
+    for nombre_seccion, campos in secciones.items():
+        completados_sec = []
+        pendientes_sec = []
+        for campo in campos:
+            val = datos.get(campo)
+            if campo_completado(val):
+                completados_sec.append(campo)
+                campos_completados += 1
+            else:
+                pendientes_sec.append(campo)
+            total_campos += 1
+        resultado_secciones[nombre_seccion] = {
+            'completados': len(completados_sec),
+            'total': len(campos),
+            'pendientes': pendientes_sec,
+            'porcentaje': round(len(completados_sec) / len(campos) * 100) if campos else 100
+        }
+
+    for campo in campos_clinicos_ocultos:
+        val = datos.get(campo)
+        total_campos += 1
+        if campo_completado(val):
+            campos_completados += 1
+
+    porcentaje_global = round(campos_completados / total_campos * 100) if total_campos > 0 else 0
+    fecha_act = student.status_updated or student.created
+
+    return {
+        'ok': True,
+        'porcentaje_completitud': porcentaje_global,
+        'secciones': resultado_secciones,
+        'fecha_actualizacion': fecha_act.strftime('%d/%m/%Y %H:%M') if fecha_act else 'No disponible',
+        'nombre_estudiante': student.nombre_aspirante,
+        'nivel_acceso': level,
+        'telefono_personal': datos.get('telefono_celular', '') or datos.get('telefono_aspirante', ''),
+        'nombre_contacto_emergencia': datos.get('nombre_padre_tutor', ''),
+        'telefono_contacto_emergencia': datos.get('telefono_padre_tutor', ''),
+        'nombre_medico': datos.get('nombre_medico', ''),
+        'telefono_medico': datos.get('telefono_medico', ''),
+        'hospital_preferencia': datos.get('hospital_preferencia', ''),
+        'fecha_nacimiento': datos.get('fecha_nacimiento', ''),
+        'sexo': datos.get('sexo', ''),
+        'programa_educativo': datos.get('programa_educativo', ''),
+        'grupo': datos.get('grupo', ''),
+    }
+
 @app.post('/api/alumnos/consultar-estado')
 def consultar_estado_alumno(d:dict,response:Response,db=Depends(db_session)):
     correo = valid_email(clean(d, 'correo', True, 254))

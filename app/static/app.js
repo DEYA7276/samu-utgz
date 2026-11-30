@@ -1,4 +1,4 @@
-/* SAMU · PWA y panel web: sin frameworks ni dependencias de CDN. */
+﻿/* SAMU · PWA y panel web: sin frameworks ni dependencias de CDN. */
 'use strict';
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -341,6 +341,8 @@ function studentMenu(){
     ['portal_credencial', 'qr', 'Credencial QR', level >= 3],
     ['portal_avisos', 'bell', `Avisos ${avisosCount > 0 ? `<span class="badge-count" style="background:#ef4444;color:#fff;font-size:0.75rem;padding:2px 7px;border-radius:10px;margin-left:6px">${avisosCount}</span>` : ''}`, level >= 1],
     ['portal_contacto', 'phone', 'Mis Contactos', level >= 1],
+    ['portal_perfil', 'user', 'Mi Perfil de Salud', level >= 1],
+    ['portal_emergencia', 'phone', 'Tarjeta de Emergencia', level >= 1],
     ['portal_campanas', 'heart', 'Campanas de Salud', true],
     ['portal_biblioteca', 'book', 'Biblioteca Medica', true]
   ];
@@ -547,6 +549,38 @@ function portalInicioView(data){
           </div>
           <div>
             <button class="btn secondary sm" data-view="portal_avisos">Ver Centro de Avisos</button>
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Expediente Clinico</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Mi Perfil de Salud</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? 'Revisa el porcentaje de completitud de tu expediente por secciones.' 
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_perfil">Ver mi Perfil de Salud</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Emergencias</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Tarjeta de Emergencia</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              ${level >= 1 ? 'Contactos de emergencia y telefonos institucionales de ayuda.'
+                           : 'Disponible cuando tengas una ficha medica registrada.'}
+            </p>
+          </div>
+          <div>
+            ${level >= 1
+              ? `<button class="btn secondary sm" data-view="portal_emergencia">${icon('phone',14)} Ver Tarjeta de Emergencia</button>`
+              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
           </div>
         </div>
       </div>
@@ -766,6 +800,112 @@ function portalBibliotecaView(){
       ${html}
     </div>
   `, 'Biblioteca Medica', 'Material informativo y protocolos de primeros auxilios');
+}
+
+function portalPerfilSaludView(data){
+  const pct = data.porcentaje_completitud || 0;
+  const color = pct >= 80 ? 'var(--sea)' : pct >= 50 ? '#f59e0b' : '#c0392b';
+
+  const labelCampo = c => ({
+    fecha_nacimiento:'Fecha de nacimiento', sexo:'Sexo', programa_educativo:'Programa educativo',
+    grupo:'Grupo', telefono_celular:'Telefono celular', telefono_aspirante:'Telefono aspirante',
+    nombre_padre_tutor:'Nombre del tutor / contacto', telefono_padre_tutor:'Telefono del tutor',
+    nombre_medico:'Nombre del medico de cabecera', telefono_medico:'Telefono del medico'
+  }[c] || c.replace(/_/g,' '));
+
+  const seccionesHtml = Object.entries(data.secciones || {}).map(([nombre, sec]) => `
+    <div class="paper" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h4 style="margin:0;color:var(--navy);font-size:0.95rem">${escapeHtml(nombre)}</h4>
+        <span class="pill ${sec.porcentaje === 100 ? 'success' : sec.porcentaje > 0 ? 'pending' : 'warn'}"
+              style="font-size:0.75rem">${sec.completados}/${sec.total} campos</span>
+      </div>
+      <div style="background:var(--line);border-radius:6px;height:7px;overflow:hidden">
+        <div style="background:${sec.porcentaje===100?'var(--sea)':'#f59e0b'};height:100%;width:${sec.porcentaje}%;transition:width 0.4s ease"></div>
+      </div>
+      ${sec.pendientes.length > 0 ? `
+        <p class="hint" style="margin-top:8px;font-size:0.82rem">
+          Pendiente: ${sec.pendientes.map(c => `<b>${escapeHtml(labelCampo(c))}</b>`).join(', ')}.
+          Acude a Enfermeria para actualizar esta informacion.
+        </p>` : `<p class="hint" style="margin-top:8px;font-size:0.82rem;color:var(--sea)">Seccion completa.</p>`}
+    </div>
+  `).join('');
+
+  return studentPortalLayout(`
+    <div style="max-width:800px;margin:0 auto">
+      <section class="paper" style="border-left:5px solid ${color};margin-bottom:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+          <div>
+            <span class="eyebrow">Expediente Clinico Digital</span>
+            <h2 style="margin:4px 0 0;color:var(--navy)">${pct}% Completado</h2>
+          </div>
+          <small style="color:var(--muted)">Ultima actualizacion: ${escapeHtml(data.fecha_actualizacion || 'No disponible')}</small>
+        </div>
+        <div style="background:var(--line);border-radius:10px;height:14px;overflow:hidden;margin-bottom:8px">
+          <div style="background:${color};height:100%;width:${pct}%;transition:width 0.5s ease;border-radius:10px"></div>
+        </div>
+        <p class="hint" style="margin:0">
+          ${pct === 100 ? 'Tu expediente esta completo.' : 'Algunos campos de tu expediente estan pendientes. Para actualizar datos clinicos o academicos, acude directamente a Enfermeria.'}
+        </p>
+      </section>
+      ${seccionesHtml}
+      <p class="hint" style="margin-top:16px;font-size:0.82rem;text-align:center">
+        La edicion de datos clinicos, NSS y antecedentes medicos es exclusiva del personal de Enfermeria para garantizar la integridad de tu expediente.
+      </p>
+    </div>
+  `, 'Mi Perfil de Salud', 'Estado de completitud de tu expediente clinico');
+}
+
+function portalEmergenciaView(data){
+  const tel1 = data.telefono_personal || '';
+  const tel2 = data.telefono_contacto_emergencia || '';
+  const nomContacto = data.nombre_contacto_emergencia || '';
+  const telMedico = data.telefono_medico || '';
+  const nomMedico = data.nombre_medico || '';
+  const hospital = data.hospital_preferencia || '';
+
+  const contactCard = (titulo, nombre, tel, esInstitucional=false) => `
+    <div class="paper" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <div>
+        <small class="eyebrow" style="font-size:0.72rem">${escapeHtml(titulo)}</small>
+        <div style="font-weight:700;color:var(--navy);font-size:1rem;margin:4px 0 2px">${escapeHtml(nombre || 'No registrado')}</div>
+        ${tel ? `<div style="font-family:monospace;font-size:0.95rem;color:var(--navy2)">${escapeHtml(tel)}</div>` : ''}
+      </div>
+      ${tel ? `
+        <a href="tel:${encodeURIComponent(tel)}" class="btn ${esInstitucional ? 'outline' : 'green'} sm" style="text-decoration:none;flex-shrink:0">
+          ${icon('phone',15)} Llamar
+        </a>` : ''}
+    </div>
+  `;
+
+  return studentPortalLayout(`
+    <div style="max-width:720px;margin:0 auto">
+      <div class="warning-banner" style="margin-bottom:20px">
+        Esta tarjeta es para contactos de referencia y orientacion. En caso de emergencia medica real, llama al 911 de inmediato.
+      </div>
+
+      <section class="paper" style="margin-bottom:20px">
+        <span class="eyebrow">Mis Contactos Personales</span>
+        <h3 style="margin:6px 0 16px;color:var(--navy)">Contactos de Emergencia Registrados</h3>
+        ${contactCard('Mi telefono personal', data.nombre_estudiante || 'Mi telefono', tel1)}
+        ${contactCard('Contacto de emergencia / Tutor', nomContacto, tel2)}
+        ${telMedico ? contactCard('Medico de cabecera', nomMedico || 'Medico registrado', telMedico) : ''}
+        ${hospital ? `<p class="hint" style="margin-top:4px">Hospital de preferencia: <b>${escapeHtml(hospital)}</b></p>` : ''}
+        <div style="margin-top:16px">
+          <button class="btn secondary sm" data-view="portal_contacto">Actualizar mis contactos</button>
+        </div>
+      </section>
+
+      <section class="paper">
+        <span class="eyebrow">Servicios Institucionales</span>
+        <h3 style="margin:6px 0 16px;color:var(--navy)">Telefonos de Emergencia UTGZ</h3>
+        ${contactCard('Enfermeria UTGZ', 'Edificio de Servicios Estudiantiles - Campus UTGZ', '', true)}
+        ${contactCard('Cruz Roja Gutierrez Zamora', 'Servicio de urgencias medicas local', '7668450005', true)}
+        ${contactCard('Proteccion Civil Municipal', 'Emergencias y desastres', '7668450100', true)}
+        ${contactCard('Emergencias Generales', 'Policia, bomberos, ambulancia', '911', true)}
+      </section>
+    </div>
+  `, 'Tarjeta de Emergencia', 'Contactos de emergencia y servicios de salud institucionales');
 }
 
 /* === VISTAS DE ESTADO, CREDENCIAL DIGITAL Y ESCÁNER QR === */
@@ -2085,10 +2225,31 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
    root.innerHTML=portalBibliotecaView();
    return;
  }
+ if(v==='portal_perfil'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   root.innerHTML=adminLayout('<div class="paper"><p class="muted">Cargando...</p></div>','Mi Perfil de Salud','Expediente clinico');
+   try{
+     const data=await api('/api/estudiante/perfil-salud');
+     root.innerHTML=portalPerfilSaludView(data);
+   }catch(e){root.innerHTML=portalPerfilSaludView(S.studentData);}
+   return;
+ }
+ if(v==='portal_emergencia'){
+   if(!S.studentData){await view('login_estudiante');return}
+   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
+   history.replaceState({},'', '/portal-estudiante');
+   try{
+     const data=await api('/api/estudiante/perfil-salud');
+     root.innerHTML=portalEmergenciaView(data);
+   }catch(e){root.innerHTML=portalEmergenciaView(S.studentData);}
+   return;
+ }
  if(!S.user){S.view='login';root.innerHTML=login();checkGoogleAuthConfig();return}
  const viewUrl = v==='dashboard'?'/enfermeria':`/${v}`;
  history.replaceState({},'', viewUrl);
- root.innerHTML=adminLayout('<div class="paper"><p class="muted">Cargando registros…</p></div>','Enfermería','SAMU UTGZ');
+ root.innerHTML=adminLayout('<div class="paper"><p class="muted">Cargando registros...</p></div>','Enfermeria','SAMU UTGZ');
  try{
   let html='';
   if(v==='dashboard'){const data=await api('/api/resumen');html=dashboard(data)}
