@@ -2120,7 +2120,12 @@ function bibliotecaAdminView(data){
 function documentosAdminView(data, students){
   const list = data.documentos || [];
   const filter = S.docFilter || '';
-  const filtered = filter ? list.filter(d => d.estado === filter) : list;
+  const dq = (S.docQuery || '').trim().toLowerCase();
+  const filtered = list.filter(d => {
+    if(filter && d.estado !== filter) return false;
+    if(dq && !(d.nombre_estudiante||'').toLowerCase().includes(dq) && !(d.matricula||'').toLowerCase().includes(dq) && !(d.nombre_requisito||'').toLowerCase().includes(dq)) return false;
+    return true;
+  });
 
   const pills = [
     ['', `Todos (${list.length})`],
@@ -2131,7 +2136,11 @@ function documentosAdminView(data, students){
     ['rechazado', `Rechazados (${list.filter(d=>d.estado==='rechazado').length})`]
   ].map(([v,l])=>`<button type="button" class="filter-pill ${filter===v?'active':''}" data-doc-filter="${v}">${l}</button>`).join('');
 
-  const studentOpts = (students || []).map(s => `<option value="${s.id}">${escapeHtml(s.nombre_aspirante)} (${escapeHtml(s.matricula||'Sin matricula')})</option>`).join('');
+  const studentOpts = (students || []).map(s => {
+    const nom = s.nombre_aspirante || s.nombre || 'Sin nombre';
+    const mat = s.matricula || s.folio || 'Sin matricula';
+    return `<option value="${s.id}">${escapeHtml(nom)} (${escapeHtml(mat)})</option>`;
+  }).join('');
 
   const cards = filtered.map(d => `
     <div class="paper" style="margin-bottom:12px">
@@ -2179,7 +2188,10 @@ function documentosAdminView(data, students){
         </div>
       </form>
     </section>
-    <div class="filter-pills" style="margin-bottom:16px">${pills}</div>
+    <div class="paper" style="margin-bottom:14px">
+      <input type="search" id="input-doc-search" value="${escapeHtml(S.docQuery||'')}" placeholder="Buscar documentos por nombre, matricula o requisito..." style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--navy);margin-bottom:12px">
+      <div class="filter-pills">${pills}</div>
+    </div>
     ${cards}
   `, 'Documentos de Estudiantes', 'Revision y validacion de documentos requeridos por Enfermeria');
 }
@@ -3040,7 +3052,7 @@ async function view(v){S.view=v;S.selectedId=null;const root=$('#app');if(!root)
   if(v==='campanas_admin'){const data=await api('/api/enfermeria/campanas');S.campanasAdminData=data;html=campanasAdminView(data)}
   if(v==='biblioteca_admin'){const data=await api('/api/enfermeria/biblioteca');S.bibliotecaAdminData=data;html=bibliotecaAdminView(data)}
   if(v==='documentos_admin'){
-    const [data, studs]=await Promise.all([api('/api/enfermeria/documentos'), api('/api/estudiantes')]);
+    const [data, studs]=await Promise.all([api('/api/enfermeria/documentos'), api('/api/fichas')]);
     S.docsAdminData=data;S.students=studs;
     html=documentosAdminView(data, studs);
   }
@@ -3115,6 +3127,13 @@ document.addEventListener('input',e=>{
     const pos=e.target.selectionStart||S.bibQuery.length;
     $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
     const inp=$('#input-bib-search');
+    if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch{}}
+  }
+  if(e.target?.id==='input-doc-search'){
+    S.docQuery=e.target.value||'';
+    const pos=e.target.selectionStart||S.docQuery.length;
+    $('#app').innerHTML=documentosAdminView(S.docsAdminData||{documentos:[]},S.students||[]);
+    const inp=$('#input-doc-search');
     if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch{}}
   }
 });
