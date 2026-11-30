@@ -307,6 +307,39 @@ function checksWithSelected(name,options,selected=[]){return `<div class="checks
 function sig(name,label){return `<label class="field full">${escapeHtml(label)}</label><div class="sig-box full" data-signature="${name}"><canvas width="900" height="200" role="img" aria-label="Área para firmar con dedo o mouse"></canvas><div class="sig-actions"><small>Firma aquí con el dedo, lápiz o mouse</small><button class="link-button" type="button" data-clear="${name}">Borrar firma</button></div></div>`}
 function obj(form){const data={};for(const [k,v] of new FormData(form)){if(data[k]!==undefined){if(!Array.isArray(data[k]))data[k]=[data[k]];data[k].push(v)}else data[k]=v}return data}
 function parseErr(e){toast(e.message||'Error inesperado',true)}
+
+// Utilidades WebAuthn y Push
+function base64urlDecode(str){
+  str=str.replace(/-/g,'+').replace(/_/g,'/');
+  while(str.length%4)str+='=';
+  const bin=atob(str);
+  return Uint8Array.from(bin,c=>c.charCodeAt(0)).buffer;
+}
+function base64urlEncode(arr){
+  return btoa(String.fromCharCode(...arr)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+}
+function urlBase64ToUint8Array(base64String){
+  const padding='='.repeat((4-base64String.length%4)%4);
+  const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  const rawData=window.atob(base64);
+  return Uint8Array.from([...rawData],c=>c.charCodeAt(0));
+}
+
+// Cola offline (Background Sync)
+function getOfflineQueue(){try{return JSON.parse(localStorage.getItem('samu_offline_queue')||'[]');}catch{return[];}}
+function saveOfflineQueue(q){try{localStorage.setItem('samu_offline_queue',JSON.stringify(q));}catch{}}
+async function flushOfflineQueue(){
+  const q=getOfflineQueue();
+  if(!q.length)return;
+  const remaining=[];
+  for(const item of q){
+    try{
+      await fetch(item.url,{method:item.method||'POST',headers:item.headers||{'Content-Type':'application/json'},body:item.body});
+    }catch{remaining.push(item);}
+  }
+  saveOfflineQueue(remaining);
+  if(q.length!==remaining.length)toast(`${q.length-remaining.length} solicitud(es) pendiente(s) enviada(s) correctamente.`);
+}
 function frame(content,inner=false){
   if(inner){
     const studentBtn = S.studentData
@@ -656,6 +689,19 @@ function portalInicioView(data){
             ${level >= 1
               ? `<button class="btn secondary sm" data-view="portal_documentos">Ver documentos</button>`
               : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
+          </div>
+        </div>
+
+        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <span class="eyebrow">Alertas y Avisos</span>
+            <h3 style="margin:6px 0 10px;color:var(--navy)">Notificaciones Push</h3>
+            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
+              Recibe alertas en tu telefono cuando Enfermeria responde un mensaje o actualiza tu solicitud, aunque tengas la app cerrada.
+            </p>
+          </div>
+          <div>
+            <button type="button" id="btn-toggle-push" class="btn outline sm" data-push-status="unknown">Activar notificaciones</button>
           </div>
         </div>
       </div>
@@ -1660,6 +1706,9 @@ function login(){
             <button class="btn primary" type="submit">Iniciar sesion</button>
             <p class="hint" id="login-hint-text">Acceso exclusivo para el personal de salud autorizado de la UTGZ.</p>
           </form>
+          <div style="margin-top:12px;text-align:center">
+            <button type="button" id="btn-webauthn-login" class="btn outline sm" style="width:100%">Acceso biometrico (huella / Face ID)</button>
+          </div>
 
           <hr class="divider">
           <p class="muted" style="margin-bottom:10px">Eres estudiante?</p>
@@ -3522,6 +3571,74 @@ document.addEventListener('click',async e=>{
    return;
  }
 
+ if(t.id==='btn-webauthn-login'){
+   if(!window.PublicKeyCredential){
+     toast('Tu navegador no soporta acceso biometrico. Usa Chrome o Edge actualizado.',true);
+     return;
+   }
+   const emailInput=$('#login-form')?.elements?.email;
+   const email=(emailInput?.value||'').trim();
+   if(!email){toast('Ingresa tu correo antes de usar el acceso biometrico.',true);emailInput?.focus();return;}
+   t.disabled=true;t.textContent='Verificando...';
+   try{
+     const opts=await api(`/api/webauthn/autenticacion/opciones?email=${encodeURIComponent(email)}`);
+     // Decodificar challenge y allowCredentials para WebAuthn
+     const challenge=base64urlDecode(opts.challenge);
+     const allowCreds=(opts.allowCredentials||[]).map(c=>({type:'public-key',id:base64urlDecode(c.id)}));
+     const assertion=await navigator.credentials.get({publicKey:{
+       challenge,rpId:opts.rpId,allowCredentials:allowCreds,
+       userVerification:'required',timeout:opts.timeout||60000
+     }});
+     const id=base64urlEncode(new Uint8Array(assertion.rawId));
+     const res=await api('/api/webauthn/autenticacion/verificar',{method:'POST',data:{nurse_id:opts.nurse_id,id}});
+     S.user=res.user||{name:res.nombre};
+     S.csrf=res.csrf||'';
+     if(res.token)localStorage.setItem('samu_nurse_token',res.token);
+     toast(`Acceso biometrico autorizado. Bienvenida(o), ${res.nombre||''}`)  ;
+     await view('dashboard');
+   }catch(err){
+     if(err.name==='NotAllowedError')toast('Verificacion biometrica cancelada por el usuario.',true);
+     else if(err.name==='SecurityError')toast('El acceso biometrico solo funciona en HTTPS.',true);
+     else parseErr(err);
+   }finally{t.disabled=false;t.textContent='Acceso biometrico (huella / Face ID)';}
+   return;
+ }
+
+ if(t.id==='btn-toggle-push'){
+   const supported='serviceWorker' in navigator && 'PushManager' in window;
+   if(!supported){toast('Tu navegador no soporta notificaciones push.',true);return;}
+   t.disabled=true;
+   try{
+     const keyRes=await api('/api/push/vapid-public-key');
+     if(!keyRes.ok||!keyRes.key){toast('Las notificaciones push no estan configuradas en este servidor.',true);return;}
+     const perm=await Notification.requestPermission();
+     if(perm!=='granted'){toast('Permiso de notificaciones denegado.',true);return;}
+     const reg=await navigator.serviceWorker.ready;
+     const existing=await reg.pushManager.getSubscription();
+     if(existing){
+       // Desuscribir
+       await existing.unsubscribe();
+       await studentApi('/api/estudiante/push/cancelar',{method:'DELETE',data:{endpoint:existing.endpoint}});
+       t.textContent='Activar notificaciones';
+       t.dataset.pushStatus='off';
+       toast('Notificaciones push desactivadas.');
+     }else{
+       // Suscribir
+       const sub=await reg.pushManager.subscribe({
+         userVisibleOnly:true,
+         applicationServerKey:urlBase64ToUint8Array(keyRes.key)
+       });
+       const j=sub.toJSON();
+       await studentApi('/api/estudiante/push/suscribir',{method:'POST',data:{endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth}});
+       t.textContent='Desactivar notificaciones';
+       t.dataset.pushStatus='on';
+       toast('Notificaciones push activadas. Recibiras alertas cuando Enfermeria responda.');
+     }
+   }catch(err){parseErr(err);}
+   finally{t.disabled=false;}
+   return;
+ }
+
  if(t.id==='btn-request-otp'){
    const correo=(S.draft.correo||$('#student-form')?.elements?.correo?.value||'').trim();
    const nombre=(S.draft.nombre_aspirante||$('#student-form')?.elements?.nombre_aspirante?.value||'').trim();
@@ -4316,7 +4433,20 @@ document.addEventListener('drop',async e=>{
 
 (async()=>{
   document.title = 'SAMU - Sistema de Atencion Medica Universitaria';
-  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+    navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+    // Escuchar mensajes del SW para cola offline y push
+    navigator.serviceWorker.addEventListener('message', async e=>{
+      if(e.data?.type==='FLUSH_OFFLINE_QUEUE')await flushOfflineQueue();
+      if(e.data?.type==='OFFLINE_ENQUEUE')toast('Sin conexion. Tu solicitud se encolara y enviara automaticamente cuando recuperes internet.',true);
+    });
+    // Flush al recuperar conexion
+    window.addEventListener('online', ()=>flushOfflineQueue());
+    // Intentar Background Sync
+    navigator.serviceWorker.ready.then(reg=>{
+      if(reg.sync)reg.sync.register('samu-offline-queue').catch(()=>{});
+    }).catch(()=>{});
+  }
   updateSyncBadge();
 
  // 1. Restaurar sesion de estudiante si existe

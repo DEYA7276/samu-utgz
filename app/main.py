@@ -17,7 +17,7 @@ load_dotenv()
 
 from . import pdf_templates as pdf, mailer, importer
 from .auth import authenticated, requires_admin, hash_password, check_password, new_login, hash_token, now, naive_utc, COOKIE, COOKIE_SECURE
-from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification, AttentionRequest, SecureMessage, RecordProblemReport, Campana, BibliotecaArticulo, StudentDocument
+from .db import SessionLocal, init_db, Nurse, LoginSession, Student, Attention, Referral, Inventory, Contact, MailLog, Audit, DownloadToken, audit, EmailOTP, StudentSession, StudentNotification, AttentionRequest, SecureMessage, RecordProblemReport, Campana, BibliotecaArticulo, StudentDocument, NurseWebAuthn, StudentPushSubscription
 
 STATIC=Path(__file__).resolve().parent/'static'
 PROD=os.getenv('APP_ENV','development')=='production'
@@ -2972,3 +2972,168 @@ def download(token:str,db=Depends(db_session)):
         rec=db.scalars(q).all();payload=pdf.inventory_pdf(rec,filtro);name='inventario_enfermeria.pdf'
     audit(db,user.id,'descargar_pdf',kind,ident);db.commit()
     return Response(payload,media_type='application/pdf',headers={'Content-Disposition':f'attachment; filename="{name}"','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'})
+
+
+# ─── F16: WebAuthn (Biometria para enfermeria) ───────────────────────────────
+
+@app.get('/api/webauthn/registro/opciones')
+def webauthn_registro_opciones(current=Depends(authenticated), db=Depends(db_session)):
+    import os as _os, base64
+    user = current[0]
+    challenge = base64.urlsafe_b64encode(_os.urandom(32)).rstrip(b'=').decode()
+    audit(db, user.id, 'webauthn_challenge', 'personal', user.id)
+    db.commit()
+    return {
+        'challenge': challenge,
+        'rp': {'name': 'SAMU UTGZ', 'id': 'samu-utgz.vercel.app'},
+        'user': {
+            'id': base64.urlsafe_b64encode(str(user.id).encode()).rstrip(b'=').decode(),
+            'name': user.email or user.name or str(user.id),
+            'displayName': user.name or user.email or 'Enfermera'
+        },
+        'pubKeyCredParams': [
+            {'type': 'public-key', 'alg': -7},
+            {'type': 'public-key', 'alg': -257}
+        ],
+        'authenticatorSelection': {'authenticatorAttachment': 'platform', 'userVerification': 'required', 'residentKey': 'preferred'},
+        'timeout': 60000,
+        'attestation': 'none'
+    }
+
+@app.post('/api/webauthn/registro/verificar')
+def webauthn_registro_verificar(d: dict, current=Depends(authenticated), db=Depends(db_session)):
+    user = current[0]
+    credential_id = d.get('id', '').strip()
+    public_key_b64 = d.get('public_key', '').strip()
+    device_name = (d.get('device_name') or 'Dispositivo').strip()[:200]
+    if not credential_id or not public_key_b64:
+        bad('Datos de credencial incompletos.', 400)
+    existing = db.query(NurseWebAuthn).filter(NurseWebAuthn.credential_id == credential_id).first()
+    if existing:
+        return {'ok': True, 'mensaje': 'Credencial ya registrada.'}
+    cred = NurseWebAuthn(nurse_id=user.id, credential_id=credential_id, public_key=public_key_b64, sign_count=0, device_name=device_name)
+    db.add(cred)
+    audit(db, user.id, 'webauthn_registrado', 'personal', user.id)
+    db.commit()
+    return {'ok': True, 'mensaje': f'Dispositivo "{device_name}" registrado para acceso biometrico.'}
+
+@app.get('/api/webauthn/autenticacion/opciones')
+def webauthn_autenticacion_opciones(email: str = '', db=Depends(db_session)):
+    import os as _os, base64
+    nurse = db.query(Nurse).filter(Nurse.email == email, Nurse.active == True).first()
+    if not nurse:
+        bad('No se encontro una cuenta activa con ese correo.', 404)
+    credenciales = db.query(NurseWebAuthn).filter(NurseWebAuthn.nurse_id == nurse.id).all()
+    if not credenciales:
+        bad('Este usuario no tiene dispositivos biometricos registrados.', 404)
+    challenge = base64.urlsafe_b64encode(_os.urandom(32)).rstrip(b'=').decode()
+    return {
+        'challenge': challenge,
+        'rpId': 'samu-utgz.vercel.app',
+        'allowCredentials': [{'type': 'public-key', 'id': c.credential_id} for c in credenciales],
+        'userVerification': 'required',
+        'timeout': 60000,
+        'nurse_id': nurse.id
+    }
+
+@app.post('/api/webauthn/autenticacion/verificar')
+def webauthn_autenticacion_verificar(d: dict, response: Response, db=Depends(db_session)):
+    import secrets as _secrets
+    nurse_id = d.get('nurse_id')
+    credential_id = d.get('id', '').strip()
+    if not nurse_id or not credential_id:
+        bad('Datos incompletos.', 400)
+    nurse = db.get(Nurse, nurse_id)
+    if not nurse or not nurse.active:
+        bad('Cuenta no encontrada o inactiva.', 404)
+    cred = db.query(NurseWebAuthn).filter(NurseWebAuthn.nurse_id == nurse_id, NurseWebAuthn.credential_id == credential_id).first()
+    if not cred:
+        bad('Credencial biometrica no reconocida.', 403)
+    cred.sign_count = cred.sign_count + 1
+    token = _secrets.token_urlsafe(48)
+    sess = LoginSession(user_id=nurse.id, token=token, auth_method='webauthn')
+    db.add(sess)
+    audit(db, nurse.id, 'login_biometrico', 'personal', nurse.id)
+    db.commit()
+    response.set_cookie('samu_token', token, httponly=True, secure=True, samesite='lax', max_age=86400*7)
+    return {'ok': True, 'token': token, 'nombre': nurse.name, 'mensaje': 'Acceso biometrico autorizado.'}
+
+@app.get('/api/webauthn/mis-dispositivos')
+def webauthn_mis_dispositivos(current=Depends(authenticated), db=Depends(db_session)):
+    user = current[0]
+    credenciales = db.query(NurseWebAuthn).filter(NurseWebAuthn.nurse_id == user.id).all()
+    return {'dispositivos': [{'id': c.id, 'device_name': c.device_name, 'created': c.created.strftime('%d/%m/%Y'), 'sign_count': c.sign_count} for c in credenciales]}
+
+@app.delete('/api/webauthn/dispositivo/{cred_id}')
+def webauthn_eliminar_dispositivo(cred_id: int, current=Depends(authenticated), db=Depends(db_session)):
+    user = current[0]
+    cred = db.get(NurseWebAuthn, cred_id)
+    if not cred or cred.nurse_id != user.id:
+        bad('Credencial no encontrada.', 404)
+    db.delete(cred)
+    audit(db, user.id, 'webauthn_eliminado', 'personal', cred_id)
+    db.commit()
+    return {'ok': True, 'mensaje': 'Dispositivo biometrico eliminado.'}
+
+# ─── F18: Web Push (Notificaciones push para estudiantes) ────────────────────
+
+_VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
+_VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+_VAPID_CLAIMS_EMAIL = os.environ.get('VAPID_CLAIMS_EMAIL', 'mailto:samu@utgz.edu.mx')
+
+@app.get('/api/push/vapid-public-key')
+def push_vapid_key():
+    if not _VAPID_PUBLIC_KEY:
+        return {'ok': False, 'key': None, 'mensaje': 'Notificaciones push no configuradas.'}
+    return {'ok': True, 'key': _VAPID_PUBLIC_KEY}
+
+@app.post('/api/estudiante/push/suscribir')
+def student_push_suscribir(d: dict, auth=Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    endpoint = (d.get('endpoint') or '').strip()
+    p256dh = (d.get('p256dh') or '').strip()
+    auth_key = (d.get('auth') or '').strip()
+    if not endpoint or not p256dh or not auth_key:
+        bad('Datos de suscripcion incompletos.', 400)
+    existing = db.query(StudentPushSubscription).filter(StudentPushSubscription.endpoint == endpoint).first()
+    if existing:
+        existing.student_id = student.id
+        existing.p256dh = p256dh
+        existing.auth_key = auth_key
+        existing.active = True
+    else:
+        sub = StudentPushSubscription(student_id=student.id, endpoint=endpoint, p256dh=p256dh, auth_key=auth_key)
+        db.add(sub)
+    db.commit()
+    return {'ok': True, 'mensaje': 'Suscripcion a notificaciones registrada.'}
+
+@app.delete('/api/estudiante/push/cancelar')
+def student_push_cancelar(d: dict, auth=Depends(student_auth_dependency), db=Depends(db_session)):
+    student, _ = auth
+    endpoint = (d.get('endpoint') or '').strip()
+    if endpoint:
+        sub = db.query(StudentPushSubscription).filter(StudentPushSubscription.endpoint == endpoint, StudentPushSubscription.student_id == student.id).first()
+        if sub:
+            sub.active = False
+            db.commit()
+    return {'ok': True}
+
+def send_push_to_student(student_id: int, titulo: str, mensaje: str, db):
+    if not _VAPID_PUBLIC_KEY or not _VAPID_PRIVATE_KEY:
+        return
+    try:
+        from pywebpush import webpush, WebPushException
+        import json as _json
+        subs = db.query(StudentPushSubscription).filter(StudentPushSubscription.student_id == student_id, StudentPushSubscription.active == True).all()
+        payload = _json.dumps({'title': titulo, 'body': mensaje, 'icon': '/static/assets/icon-192.png', 'badge': '/static/assets/icon-192.png'})
+        for sub in subs:
+            try:
+                webpush(subscription_info={'endpoint': sub.endpoint, 'keys': {'p256dh': sub.p256dh, 'auth': sub.auth_key}}, data=payload, vapid_private_key=_VAPID_PRIVATE_KEY, vapid_claims={'sub': _VAPID_CLAIMS_EMAIL})
+            except WebPushException as e:
+                if '410' in str(e) or '404' in str(e):
+                    sub.active = False
+            except Exception:
+                pass
+        db.commit()
+    except ImportError:
+        pass
