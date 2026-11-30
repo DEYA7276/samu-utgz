@@ -440,14 +440,14 @@ function loginEstudianteView(){
           </div>
         </div>
 
-        <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between;height:100%">
+        <div class="auth-card-panel" style="display:flex;flex-direction:column;justify-content:space-between;height:100%">
           <div>
             <span class="eyebrow">Aspirantes y Nuevo Ingreso</span>
             <h3 style="margin:6px 0 10px;color:var(--navy)">¿Aun no tienes Ficha Medica?</h3>
             <p class="muted" style="margin:0 0 16px;font-size:0.92rem">
               Todos los estudiantes de nuevo ingreso deben completar su cuestionario clinico. El proceso es 100% digital y no requiere tener matricula aun.
             </p>
-            <div style="padding:16px;border-radius:12px;background:rgba(40,104,79,0.06);border:1px solid var(--line);margin-bottom:20px">
+            <div class="quick-option-box" style="margin-bottom:20px">
               <h4 style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">Sistema de Acceso Progresivo:</h4>
               <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--navy2);line-height:1.6">
                 <li><b>Nivel 0:</b> Sin ficha (registro y campanas abiertas)</li>
@@ -775,11 +775,11 @@ function badgeEstadoFicha(estado){
     case 'pendiente':
       return '<span class="pill pending">Pendiente de revision</span>';
     case 'en_revision':
-      return '<span class="pill" style="background:#e0f2fe;color:#0369a1">En revision medica</span>';
+      return '<span class="pill info">En revision medica</span>';
     case 'requiere_correccion':
       return '<span class="pill warn">Requiere correccion</span>';
     case 'validada':
-      return '<span class="pill" style="background:#dcfce7;color:#15803d">Validada</span>';
+      return '<span class="pill success">Validada</span>';
     default:
       return `<span class="pill">${escapeHtml(estado)}</span>`;
   }
@@ -911,7 +911,7 @@ let qrScanAnimFrame = null;
 function renderQrScannerModal(){
   return `
     <div id="qr-scanner-modal" style="position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(16,24,32,0.85);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">
-      <div style="background:#fff;border-radius:24px;max-width:520px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.3)">
+      <div style="background:var(--paper);border-radius:24px;max-width:520px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.4);border:1px solid var(--line)">
         <div style="background:var(--navy);color:#fff;padding:18px 22px;display:flex;align-items:center;justify-content:space-between">
           <div style="display:flex;align-items:center;gap:10px">
             <strong style="font-size:1.05rem">Escanear Credencial QR de Alumno</strong>
@@ -1023,8 +1023,8 @@ function welcome(){
   const studentCard = `
     <div class="card-selector student">
       <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <span class="nav-icon" style="color:var(--sea)">${icon('heart', 18)}</span>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <div class="badge-icon-wrap">${icon('heart', 20)}</div>
           <span class="eyebrow" style="margin:0">Estudiantes y Aspirantes</span>
         </div>
         <h2>Soy Estudiante</h2>
@@ -1049,8 +1049,8 @@ function welcome(){
   const nurseCard = `
     <div class="card-selector nurse">
       <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <span class="nav-icon" style="color:var(--navy)">${icon('shield', 18)}</span>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <div class="badge-icon-wrap">${icon('shield', 20)}</div>
           <span class="eyebrow" style="margin:0">Personal de Salud · UTGZ</span>
         </div>
         <h2>Soy Enfermera</h2>
@@ -1242,11 +1242,11 @@ function menu(){
    ['inventario','inventario','Inventario'],
    ['contactos','contactos','Correos guardados']
  ];
- return `<aside class="sidebar"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermería UTGZ</small></span></a><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
+ return `<aside class="sidebar"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermeria UTGZ</small></span></a><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
 }
 function adminLayout(content,title,sub){
   const syncBtn = S.syncPendingCount > 0 ? `<button type="button" class="sync-badge" id="btn-sync-now" style="cursor:pointer" title="Sincronizar registros con el servidor">${S.syncPendingCount} pendiente(s)</button>` : '';
-  return `<div class="shell">${menu()}<main class="workarea"><div class="topline"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(sub)}</p></div><div class="topline-actions">${syncBtn}${themeToggle()}<span class="user-pill">${escapeHtml(S.user?.name||'Enfermería')}</span></div></div>${content}</main></div>`
+  return `<div class="shell">${menu()}<main class="workarea"><div class="topline"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(sub)}</p></div><div class="topline-actions">${syncBtn}${themeToggle()}<span class="user-pill">${escapeHtml(S.user?.name||'Enfermeria')}</span></div></div>${content}</main></div>`
 }
 function table(headers,rows){return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}"><div class="empty">No hay registros para mostrar.</div></td></tr>`}</tbody></table></div>`}
 
@@ -1273,7 +1273,7 @@ function alertasView(d){
   function alertRow(prioridad, tipo, titulo, desc, boton, destino){
     const cls = prioridad==='alta'?'danger': prioridad==='media'?'warning':'info';
     const dot = prioridad==='alta'?'red': prioridad==='media'?'yellow':'green';
-    return `<div style="display:flex;align-items:flex-start;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);background:#fff">
+    return `<div style="display:flex;align-items:flex-start;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--paper)">
       <span class="status-dot ${dot}" style="margin-top:5px;flex-shrink:0"></span>
       <div style="flex:1">
         <strong style="font-size:0.95rem;color:var(--navy)">${escapeHtml(titulo)}</strong>
@@ -2897,8 +2897,9 @@ document.addEventListener('drop',async e=>{
 });
 
 (async()=>{
- if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
- updateSyncBadge();
+  document.title = 'SAMU - Sistema de Atencion Medica Universitaria';
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+  updateSyncBadge();
 
  // 1. Restaurar sesion de estudiante si existe
  try{

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "SAMU - Enfermeria UTGZ",
+  "name": "SAMU - Sistema de Atencion Medica Universitaria",
   "short_name": "SAMU",
-  "description": "Sistema de Atencion Medica Universitaria",
+  "description": "Sistema de Atencion Medica Universitaria UTGZ",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
