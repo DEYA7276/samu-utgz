@@ -85,6 +85,9 @@ def favicon():return FileResponse(STATIC/'assets/icon-192.png',media_type='image
 @app.get('/canalizaciones')
 @app.get('/inventario')
 @app.get('/contactos')
+@app.get('/solicitudes_admin')
+@app.get('/mensajes_admin')
+@app.get('/reportes_admin')
 @app.get('/portal-estudiante')
 def index():return FileResponse(STATIC/'index.html',headers={'Cache-Control':'no-cache, no-store, must-revalidate'})
 
@@ -1733,7 +1736,7 @@ def nurse_update_solicitud(req_id: int, d: dict, current=Depends(authenticated),
     hist.append({
         'estado': nuevo_estado,
         'fecha': t_now.strftime('%d/%m/%Y %H:%M'),
-        'actor': current.name or 'Enfermeria',
+        'actor': current[0].name or 'Enfermeria',
         'nota': nota or f'Estado actualizado a {nuevo_estado}'
     })
     req.historial = json.dumps(hist, ensure_ascii=False)
@@ -1743,7 +1746,7 @@ def nurse_update_solicitud(req_id: int, d: dict, current=Depends(authenticated),
         titulo=f'Actualizacion de solicitud {req.folio}',
         mensaje=f'Tu solicitud de atencion paso a estado: {nuevo_estado}.' + (f' Nota: {nota}' if nota else '')
     ))
-    audit(db, current.id, f'solicitud_{nuevo_estado}', 'solicitudes_atencion', req.id)
+    audit(db, current[0].id, f'solicitud_{nuevo_estado}', 'solicitudes_atencion', req.id)
     db.commit()
     student = db.get(Student, req.student_id)
     return {'ok': True, 'solicitud': _serialize_solicitud(req, student)}
@@ -1881,7 +1884,7 @@ def nurse_send_mensaje(student_id: int, d: dict, current=Depends(authenticated),
     msg = SecureMessage(
         student_id=student.id,
         sender_role='enfermeria',
-        sender_id=current.id,
+        sender_id=current[0].id,
         mensaje=texto,
         estado='enviado',
         created=t_now
@@ -1893,7 +1896,7 @@ def nurse_send_mensaje(student_id: int, d: dict, current=Depends(authenticated),
         titulo='Nuevo mensaje de Enfermeria',
         mensaje='Tienes una respuesta nueva en tu Buzon de Mensajes Seguros.'
     ))
-    audit(db, current.id, 'mensaje_enviado', 'mensajes_seguros', student.id)
+    audit(db, current[0].id, 'mensaje_enviado', 'mensajes_seguros', student.id)
     db.commit()
     db.refresh(msg)
     return {
@@ -1971,7 +1974,7 @@ def nurse_update_reporte(rep_id: int, d: dict, current=Depends(authenticated), d
     hist.append({
         'estado': nuevo_estado,
         'fecha': t_now.strftime('%d/%m/%Y %H:%M'),
-        'actor': current.name or 'Enfermeria',
+        'actor': current[0].name or 'Enfermeria',
         'nota': nota or f'Estado cambiado a {nuevo_estado}'
     })
     rep.historial = json.dumps(hist, ensure_ascii=False)
@@ -1981,7 +1984,7 @@ def nurse_update_reporte(rep_id: int, d: dict, current=Depends(authenticated), d
         titulo=f'Seguimiento de reporte {rep.folio}',
         mensaje=f'Tu reporte de ficha medica cambio a estado: {nuevo_estado}.' + (f' Nota: {nota}' if nota else '')
     ))
-    audit(db, current.id, f'reporte_{nuevo_estado}', 'reportes_ficha', rep.id)
+    audit(db, current[0].id, f'reporte_{nuevo_estado}', 'reportes_ficha', rep.id)
     db.commit()
     student = db.get(Student, rep.student_id)
     return {'ok': True, 'reporte': _serialize_reporte(rep, student)}
