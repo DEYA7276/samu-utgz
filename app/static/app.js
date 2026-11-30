@@ -393,14 +393,14 @@ function loginEstudianteView(){
   return frame(`
     <main class="hero" style="max-width:980px;margin:24px auto;padding:20px 16px">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start">
-        <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 8px 24px rgba(40,104,79,0.06)">
+        <div class="auth-card-panel">
           <span class="eyebrow">Portal Estudiantil · UTGZ</span>
           <h2 style="margin:6px 0 10px;color:var(--navy)">Ingreso para Estudiantes</h2>
           <p class="muted" style="margin:0 0 20px;font-size:0.92rem">
             Accede con Google o con tu correo registrado para consultar tu Credencial Digital QR, estatus de ficha clinica y avisos.
           </p>
 
-          <div style="margin-bottom:22px;padding:18px;border:1.5px solid rgba(40,104,79,0.25);border-radius:14px;background:rgba(40,104,79,0.03)">
+          <div class="quick-option-box">
             <strong style="display:block;margin-bottom:6px;color:var(--navy);font-size:0.95rem">Opcion 1: Acceso rapido con Google</strong>
             <p class="hint" style="margin:0 0 12px">Si utilizaste tu cuenta institucional o de Google en tu ficha medica:</p>
             <button type="button" id="btn-google-login" class="btn-google" style="justify-content:center;width:100%">
@@ -447,7 +447,7 @@ function loginEstudianteView(){
             <p class="muted" style="margin:0 0 16px;font-size:0.92rem">
               Todos los estudiantes de nuevo ingreso deben completar su cuestionario clinico. El proceso es 100% digital y no requiere tener matricula aun.
             </p>
-            <div style="padding:16px;border-radius:12px;background:var(--paper);border:1px solid var(--line);margin-bottom:20px">
+            <div style="padding:16px;border-radius:12px;background:rgba(40,104,79,0.06);border:1px solid var(--line);margin-bottom:20px">
               <h4 style="margin:0 0 8px;font-size:0.88rem;color:var(--navy)">Sistema de Acceso Progresivo:</h4>
               <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--navy2);line-height:1.6">
                 <li><b>Nivel 0:</b> Sin ficha (registro y campanas abiertas)</li>
@@ -596,7 +596,7 @@ function portalCredencialView(data){
 
   return studentPortalLayout(`
     <div style="max-width:680px;margin:10px auto">
-      <section class="paper" style="border:2px solid #28684f;border-radius:24px;overflow:hidden;box-shadow:0 12px 36px rgba(40,104,79,0.12);background:linear-gradient(180deg,#ffffff 0%,#f7faf8 100%)">
+      <section class="paper digital-credential-card">
         <div style="background:var(--navy);color:#fff;padding:20px;display:flex;align-items:center;justify-content:space-between">
           <div style="display:flex;align-items:center;gap:12px">
             <img src="${logo}" style="width:48px;height:48px;background:#fff;border-radius:50%;padding:4px" alt="SAMU">
@@ -617,7 +617,7 @@ function portalCredencialView(data){
           </p>
           <span class="chip" style="display:inline-block;margin-bottom:20px">${escapeHtml(data.programa_educativo)}</span>
 
-          <div style="background:#fff;border:1.5px dashed var(--line);border-radius:18px;padding:20px;display:inline-block;margin:10px auto;box-shadow:0 4px 15px rgba(0,0,0,0.04)">
+          <div class="qr-code-box">
             <div id="qrcode-container" style="display:flex;justify-content:center;margin:0 auto"></div>
             <small style="display:block;margin-top:10px;color:var(--muted);font-size:0.75rem">Identificador seguro: ${escapeHtml(data.qr_token)}</small>
           </div>
@@ -639,7 +639,7 @@ function portalCredencialView(data){
 function portalAvisosView(data){
   const avisos = data.avisos || [];
   const avisosHtml = avisos.map(av => `
-    <div style="border-left:4px solid ${av.leido ? 'var(--line)' : 'var(--sea)'};padding:14px 18px;margin-bottom:12px;background:#fff;border-radius:0 12px 12px 0;box-shadow:0 2px 8px rgba(0,0,0,0.03);text-align:left">
+    <div class="notice-card" style="border-left-color: ${av.leido ? 'var(--line)' : 'var(--sea)'}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <div style="display:flex;align-items:center;gap:8px">
           ${!av.leido ? '<span class="status-dot green"></span>' : ''}
@@ -824,7 +824,7 @@ function renderCredencialCard(data){
 
     <!-- Pestaña 1: Credencial Digital QR -->
     <div id="panel-student-credencial">
-      <section class="paper" style="border:2px solid #28684f;border-radius:24px;overflow:hidden;box-shadow:0 12px 36px rgba(40,104,79,0.12);background:linear-gradient(180deg,#ffffff 0%,#f7faf8 100%)">
+      <section class="paper digital-credential-card">
         <div style="background:var(--navy);color:#fff;padding:20px;display:flex;align-items:center;justify-content:space-between">
           <div style="display:flex;align-items:center;gap:12px">
             <img src="${logo}" style="width:48px;height:48px;background:#fff;border-radius:50%;padding:4px" alt="SAMU">
@@ -847,7 +847,7 @@ function renderCredencialCard(data){
 
           ${obsHtml}
 
-          <div style="background:#fff;border:1.5px dashed var(--line);border-radius:18px;padding:20px;display:inline-block;margin:10px auto;box-shadow:0 4px 15px rgba(0,0,0,0.04)">
+          <div class="qr-code-box">
             <div id="qrcode-container" style="display:flex;justify-content:center;margin:0 auto"></div>
             <small style="display:block;margin-top:10px;color:var(--muted);font-size:0.75rem">Identificador seguro: ${escapeHtml(data.qr_token)}</small>
           </div>
@@ -1021,61 +1021,67 @@ function welcome(){
   const nurseLoggedIn = Boolean(S.user);
 
   const studentCard = `
-    <div style="background:linear-gradient(180deg,#ffffff 0%,#f5faf7 100%);border:2px solid var(--sea);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(40,104,79,0.08);display:flex;flex-direction:column;justify-content:space-between">
+    <div class="card-selector student">
       <div>
-        <span class="eyebrow">Estudiantes y Aspirantes</span>
-        <h2 style="margin:6px 0 10px;color:var(--navy)">Soy Estudiante</h2>
-        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span class="nav-icon" style="color:var(--sea)">${icon('heart', 18)}</span>
+          <span class="eyebrow" style="margin:0">Estudiantes y Aspirantes</span>
+        </div>
+        <h2>Soy Estudiante</h2>
+        <p class="card-desc">
           ${studentLoggedIn 
-            ? `Sesion activa como <b>${escapeHtml(S.studentData.nombre_estudiante)}</b>. Nivel: <b>${escapeHtml(S.studentData.nivel_nombre || 'Estudiante')}</b>.` 
-            : 'Consulta tu Credencial Digital QR, estatus de revision, avisos medicos, campanas de salud y actualiza tus contactos de emergencia.'}
+            ? `Sesion activa como <strong style="color:var(--sea)">${escapeHtml(S.studentData.nombre_estudiante)}</strong>.<br>Nivel de acceso: <b>${escapeHtml(S.studentData.nivel_nombre || 'Estudiante')}</b>.` 
+            : 'Consulta tu Credencial Digital QR, estatus de revision clinica, avisos de Enfermeria, campanas de salud y actualiza tus contactos de emergencia.'}
         </p>
       </div>
       <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
         ${studentLoggedIn ? `
-          <button class="btn green" data-view="portal_inicio">Ir a mi Portal Estudiantil</button>
-          <button class="btn outline sm" id="btn-student-logout">Cerrar mi sesion</button>
+          <button class="btn green" data-view="portal_inicio">${icon('home', 16)} Ir a mi Portal Estudiantil</button>
+          <button class="btn outline sm" id="btn-student-logout">${icon('logout', 14)} Cerrar mi sesion</button>
         ` : `
-          <button class="btn green" data-view="login_estudiante">Ingresar como Estudiante</button>
-          <button class="btn secondary" data-view="alumno">Llenar nueva ficha medica</button>
+          <button class="btn green" data-view="login_estudiante">${icon('qr', 16)} Ingresar como Estudiante</button>
+          <button class="btn secondary" data-view="alumno">${icon('fichas', 16)} Llenar nueva ficha medica</button>
         `}
       </div>
     </div>
   `;
 
   const nurseCard = `
-    <div style="background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,0.04);display:flex;flex-direction:column;justify-content:space-between">
+    <div class="card-selector nurse">
       <div>
-        <span class="eyebrow">Personal de Salud · UTGZ</span>
-        <h2 style="margin:6px 0 10px;color:var(--navy)">Soy Enfermera</h2>
-        <p class="muted" style="margin:0 0 18px;font-size:0.92rem">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span class="nav-icon" style="color:var(--navy)">${icon('shield', 18)}</span>
+          <span class="eyebrow" style="margin:0">Personal de Salud · UTGZ</span>
+        </div>
+        <h2>Soy Enfermera</h2>
+        <p class="card-desc">
           ${nurseLoggedIn 
-            ? `Sesion activa como <b>${escapeHtml(S.user.name||'Enfermeria')}</b>. Dashboard, expedientes, bitacora e inventario clinico.` 
-            : 'Acceso administrativo y clinico exclusivo para personal de enfermeria facultado por la UTGZ.'}
+            ? `Sesion activa como <strong style="color:var(--navy)">${escapeHtml(S.user.name||'Enfermeria')}</strong>.<br>Dashboard clinico, expedientes, bitacora e inventario.` 
+            : 'Acceso administrativo y clinico exclusivo para personal de enfermeria facultado por la UTGZ. Gestion de expedientes, bitacora e inventario de medicamentos.'}
         </p>
       </div>
       <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
         ${nurseLoggedIn ? `
-          <button class="btn primary" data-view="dashboard">Ir al Panel de Enfermeria</button>
-          <button class="btn outline" data-view="alertas">Centro de Alertas</button>
+          <button class="btn primary" data-view="dashboard">${icon('dashboard', 16)} Ir al Panel de Enfermeria</button>
+          <button class="btn outline" data-view="alertas">${icon('alert-triangle', 16)} Centro de Alertas</button>
         ` : `
-          <button class="btn primary" data-view="login">Iniciar sesion (Google o Correo)</button>
+          <button class="btn primary" data-view="login">${icon('shield', 16)} Iniciar sesion (Google o Correo)</button>
         `}
       </div>
     </div>
   `;
 
   return frame(`
-    <main class="hero" style="max-width:1120px;margin:0 auto;padding:32px 18px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:28px">
-        <div style="max-width:620px">
+    <main class="hero" style="max-width:1120px;margin:0 auto;padding:36px 18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:32px">
+        <div style="max-width:640px">
           <span class="eyebrow">Universidad Tecnologica de Gutierrez Zamora</span>
-          <h1 style="margin:8px 0 10px">Sistema de Atencion Medica<br><em>Universitaria (SAMU)</em></h1>
-          <p class="hero-desc" style="margin:0">Selecciona tu perfil institucional para ingresar a la plataforma de salud universitaria.</p>
+          <h1 style="margin:10px 0 12px">Sistema de Atencion Medica<br><em>Universitaria (SAMU)</em></h1>
+          <p class="hero-desc" style="margin:0;font-size:1.05rem">Plataforma institucional de servicios de salud, seguimiento de expedientes clinicos y credencializacion digital de la comunidad universitaria.</p>
         </div>
-        <img class="hero-art" src="${logo}" alt="Samu, cocodrilo medico" style="max-width:160px">
+        <img class="hero-art" src="${logo}" alt="Samu, cocodrilo medico" style="max-width:170px">
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:24px;width:100%">
         ${studentCard}
         ${nurseCard}
       </div>
