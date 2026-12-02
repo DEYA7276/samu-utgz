@@ -386,7 +386,6 @@ function studentMenu(){
     ['portal_emergencia', 'phone', 'Tarjeta de Emergencia', level >= 1],
     ['portal_solicitudes', 'clipboard', 'Solicitar Atencion', level >= 1],
     ['portal_reportes', 'alert-triangle', 'Reportar Problema', level >= 1],
-    ['portal_documentos', 'clipboard', 'Documentos Pendientes', level >= 1],
     ['portal_campanas', 'heart', 'Campañas de Salud', true]
   ];
   return `<aside class="sidebar">
@@ -661,22 +660,6 @@ function portalInicioView(data){
 
         <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
           <div>
-            <span class="eyebrow">Requisitos</span>
-            <h3 style="margin:6px 0 10px;color:var(--navy)">Documentos Pendientes</h3>
-            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
-              ${level >= 1 ? 'Consulta y adjunta los documentos solicitados por Enfermeria.'
-                           : 'Disponible cuando tengas una ficha medica registrada.'}
-            </p>
-          </div>
-          <div>
-            ${level >= 1
-              ? `<button class="btn secondary sm" data-view="portal_documentos">Ver documentos</button>`
-              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
-          </div>
-        </div>
-
-        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
-          <div>
             <span class="eyebrow">Alertas y Avisos</span>
             <h3 style="margin:6px 0 10px;color:var(--navy)">Notificaciones Push</h3>
             <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
@@ -896,47 +879,6 @@ function portalCampanasView(data){
       ` : ''}
     </div>
   `, 'Campañas de Salud', 'Prevencion y promocion de estilos de vida saludables');
-}
-
-function badgeEstadoDocumento(estado){
-  switch(estado){
-    case 'pendiente': return '<span class="pill pending">Pendiente</span>';
-    case 'enviado': return '<span class="pill info">Enviado</span>';
-    case 'en_revision': return '<span class="pill info">En revision</span>';
-    case 'aceptado': return '<span class="pill success">Aceptado</span>';
-    case 'rechazado': return '<span class="pill warn">Rechazado</span>';
-    default: return `<span class="pill">${escapeHtml(estado)}</span>`;
-  }
-}
-
-function portalDocumentosView(data){
-  const list = (data && data.documentos) ? data.documentos : [];
-  const cardsHtml = list.map(d => `
-    <div class="paper" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-        <h4 style="margin:0;color:var(--navy)">${escapeHtml(d.nombre_requisito)}</h4>
-        ${badgeEstadoDocumento(d.estado)}
-      </div>
-      <small class="muted">Actualizado: ${escapeHtml(d.updated || d.created)}</small>
-      ${d.archivo_nombre ? `<p style="margin:8px 0 4px;font-size:0.86rem"><b>Archivo adjunto:</b> ${escapeHtml(d.archivo_nombre)}</p>` : ''}
-      ${d.observaciones ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Observaciones de Enfermeria:</b> ${escapeHtml(d.observaciones)}</small></div>` : ''}
-      ${(d.estado === 'pendiente' || d.estado === 'rechazado') ? `
-        <form class="form-subir-doc" data-doc-id="${d.id}" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <input type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style="flex:1;min-width:200px">
-          <button type="submit" class="btn green sm">Subir archivo (PDF/JPG/PNG)</button>
-        </form>
-      ` : ''}
-    </div>
-  `).join('') || '<div class="empty">No tienes documentos pendientes solicitados por Enfermeria en este momento.</div>';
-
-  return studentPortalLayout(`
-    <div style="max-width:820px;margin:0 auto">
-      <p class="muted" style="margin-bottom:18px">
-        Aqui aparecen unicamente los documentos requeridos por Enfermeria para tu expediente. Formatos permitidos: PDF, JPG o PNG (maximo 1.5 MB).
-      </p>
-      ${cardsHtml}
-    </div>
-  `, 'Documentos Pendientes', 'Entrega y validacion de requisitos documentales');
 }
 
 function portalPerfilSaludView(data){
@@ -1694,7 +1636,6 @@ function menu(){
    ['fichas','fichas','Fichas médicas'],
    ['solicitudes_admin','clipboard','Solicitudes alumnos'],
    ['reportes_admin','info','Reportes de ficha'],
-   ['documentos_admin','fichas','Documentos alumnos'],
    ['campanas_admin','heart','Campañas de Salud'],
    ['importar','importar','Importar alumnos'],
    ['bitacora','bitacora','Bitácora'],
@@ -1950,85 +1891,6 @@ function campanasAdminView(data){
     </section>
     ${cards}
   `, 'Campañas de Salud', 'Administracion de campañas universitarias visibles en el portal estudiantil');
-}
-
-function documentosAdminView(data, students){
-  const list = data.documentos || [];
-  const filter = S.docFilter || '';
-  const dq = (S.docQuery || '').trim().toLowerCase();
-  const filtered = list.filter(d => {
-    if(filter && d.estado !== filter) return false;
-    if(dq && !(d.nombre_estudiante||'').toLowerCase().includes(dq) && !(d.matricula||'').toLowerCase().includes(dq) && !(d.nombre_requisito||'').toLowerCase().includes(dq)) return false;
-    return true;
-  });
-
-  const pills = [
-    ['', `Todos (${list.length})`],
-    ['pendiente', `Pendientes (${list.filter(d=>d.estado==='pendiente').length})`],
-    ['enviado', `Enviados (${list.filter(d=>d.estado==='enviado').length})`],
-    ['en_revision', `En revision (${list.filter(d=>d.estado==='en_revision').length})`],
-    ['aceptado', `Aceptados (${list.filter(d=>d.estado==='aceptado').length})`],
-    ['rechazado', `Rechazados (${list.filter(d=>d.estado==='rechazado').length})`]
-  ].map(([v,l])=>`<button type="button" class="filter-pill ${filter===v?'active':''}" data-doc-filter="${v}">${l}</button>`).join('');
-
-  const studentOpts = (students || []).map(s => {
-    const nom = s.nombre_aspirante || s.nombre || 'Sin nombre';
-    const mat = s.matricula || s.folio || 'Sin matricula';
-    return `<option value="${s.id}">${escapeHtml(nom)} (${escapeHtml(mat)})</option>`;
-  }).join('');
-
-  const cards = filtered.map(d => `
-    <div class="paper" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
-        <div>
-          <strong style="color:var(--navy)">${escapeHtml(d.nombre_estudiante||'')}</strong>
-          <small class="muted" style="margin-left:6px">(${escapeHtml(d.matricula||'')})</small>
-          <div style="font-weight:600;color:var(--sea);margin-top:4px">${escapeHtml(d.nombre_requisito)}</div>
-        </div>
-        ${badgeEstadoDocumento(d.estado)}
-      </div>
-      ${d.archivo_nombre ? `<p style="margin:6px 0;font-size:0.85rem"><b>Archivo:</b> ${escapeHtml(d.archivo_nombre)} (${escapeHtml(d.archivo_tipo)})</p>` : '<p class="hint" style="margin:6px 0">El estudiante aun no ha adjuntado archivo.</p>'}
-      ${d.observaciones ? `<div class="notice-card" style="margin:8px 0;padding:8px 12px"><small><b>Observaciones:</b> ${escapeHtml(d.observaciones)}</small></div>` : ''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
-        <input type="text" data-doc-obs="${d.id}" placeholder="Observaciones para el estudiante..." style="flex:1;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
-        ${d.tiene_archivo ? `<button type="button" class="btn secondary sm" data-doc-view="${d.id}">Ver archivo</button>` : ''}
-        ${d.estado==='enviado' ? `<button type="button" class="btn outline sm" data-doc-action="en_revision" data-doc-id="${d.id}">En revision</button>` : ''}
-        ${(d.estado==='enviado'||d.estado==='en_revision') ? `<button type="button" class="btn green sm" data-doc-action="aceptado" data-doc-id="${d.id}">Aceptar</button>` : ''}
-        ${(d.estado==='enviado'||d.estado==='en_revision') ? `<button type="button" class="btn outline sm" data-doc-action="rechazado" data-doc-id="${d.id}">Rechazar</button>` : ''}
-      </div>
-    </div>
-  `).join('') || '<div class="empty">No hay documentos en esta categoria.</div>';
-
-  return adminLayout(`
-    <section class="paper" style="margin-bottom:20px">
-      <span class="eyebrow">Solicitar Requisito Documental</span>
-      <h3 style="margin:6px 0 12px;color:var(--navy)">Asignar Documento Pendiente a Estudiante</h3>
-      <form id="form-admin-doc-req">
-        <div class="form-grid">
-          <label class="field">Estudiante *
-            <select name="student_id" required>
-              <option value="">Selecciona un estudiante...</option>
-              ${studentOpts}
-            </select>
-          </label>
-          <label class="field">Documento requerido *
-            <input name="nombre_requisito" required maxlength="175" placeholder="Ej. Constancia vigencia IMSS / Certificado medico">
-          </label>
-          <label class="field" style="grid-column:1/-1">Indicaciones opcionales
-            <input name="observaciones" maxlength="480" placeholder="Ej. Subir en formato PDF legible">
-          </label>
-        </div>
-        <div class="actions" style="margin-top:12px">
-          <button type="submit" class="btn green sm">Solicitar documento</button>
-        </div>
-      </form>
-    </section>
-    <div class="paper" style="margin-bottom:14px">
-      <input type="search" id="input-doc-search" value="${escapeHtml(S.docQuery||'')}" placeholder="Buscar documentos por nombre, matricula o requisito..." style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--navy);margin-bottom:12px">
-      <div class="filter-pills">${pills}</div>
-    </div>
-    ${cards}
-  `, 'Documentos de Estudiantes', 'Revision y validacion de documentos requeridos por Enfermeria');
 }
 
 function dashboard(d){
@@ -2772,17 +2634,6 @@ async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});
    }catch(e){root.innerHTML=portalCampanasView({campanas:[]});}
    return;
  }
- if(v==='portal_documentos'){
-   if(!S.studentData){await view('login_estudiante');return}
-   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
-   history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando documentos...</p></div>','Documentos Pendientes','Requisitos documentales');
-   try{
-     const data=await studentApi('/api/estudiante/documentos');
-     root.innerHTML=portalDocumentosView(data);
-   }catch(e){parseErr(e);root.innerHTML=portalDocumentosView({documentos:[]});}
-   return;
- }
  if(v==='portal_perfil'){
    if(!S.studentData){await view('login_estudiante');return}
    if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
@@ -2848,11 +2699,6 @@ async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});
   if(v==='solicitudes_admin'){const data=await api('/api/enfermeria/solicitudes');S.solicitudesData=data;html=solicitudesAdminView(data)}
   if(v==='reportes_admin'){const data=await api('/api/enfermeria/reportes');S.reportesData=data;html=reportesAdminView(data)}
   if(v==='campanas_admin'){const data=await api('/api/enfermeria/campanas');S.campanasAdminData=data;html=campanasAdminView(data)}
-  if(v==='documentos_admin'){
-    const [data, studs]=await Promise.all([api('/api/enfermeria/documentos'), api('/api/fichas')]);
-    S.docsAdminData=data;S.students=studs;
-    html=documentosAdminView(data, studs);
-  }
   if(html){root.innerHTML=html;setupSignatures()}
  }catch(e){root.innerHTML=adminLayout(`<section class="paper"><div class="warning-banner">${escapeHtml(e.message)}</div><button class="btn secondary" data-view="dashboard">Volver al inicio</button></section>`,'Error','No se pudo cargar el módulo')}
 }
@@ -2919,13 +2765,6 @@ document.addEventListener('change',async e=>{
 
 document.addEventListener('input',e=>{
   if(e.target?.name==='fecha_nacimiento')updateAge();
-  if(e.target?.id==='input-doc-search'){
-    S.docQuery=e.target.value||'';
-    const pos=e.target.selectionStart||S.docQuery.length;
-    $('#app').innerHTML=documentosAdminView(S.docsAdminData||{documentos:[]},S.students||[]);
-    const inp=$('#input-doc-search');
-    if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch{}}
-  }
 });
 
 document.addEventListener('click',async e=>{
@@ -3098,42 +2937,6 @@ document.addEventListener('click',async e=>{
      await api(`/api/enfermeria/campanas/${id}`,{method:'DELETE'});
      toast('Campaña archivada.');
      await view('campanas_admin');
-   }catch(err){parseErr(err)}
-   return;
- }
- const docFilterBtn=e.target.closest('[data-doc-filter]');
- if(docFilterBtn){
-   S.docFilter=docFilterBtn.dataset.docFilter;
-   $('#app').innerHTML=documentosAdminView(S.docsAdminData||{documentos:[]},S.students||[]);
-   return;
- }
- const docViewBtn=e.target.closest('[data-doc-view]');
- if(docViewBtn){
-   const id=docViewBtn.dataset.docView;
-   try{
-     const res=await api(`/api/enfermeria/documentos/${id}/archivo`);
-     const w=window.open('','_blank');
-     if(w){
-       if(res.archivo_tipo==='application/pdf'){
-         w.document.write(`<iframe src="${res.archivo_data}" style="width:100%;height:100vh;border:0"></iframe>`);
-       }else{
-         w.document.write(`<img src="${res.archivo_data}" style="max-width:100%">`);
-       }
-     }else{
-       const a=document.createElement('a');a.href=res.archivo_data;a.download=res.archivo_nombre||'documento';a.click();
-     }
-   }catch(err){parseErr(err)}
-   return;
- }
- const docActionBtn=e.target.closest('[data-doc-action]');
- if(docActionBtn){
-   const id=docActionBtn.dataset.docId;
-   const estado=docActionBtn.dataset.docAction;
-   const obs=$(`[data-doc-obs="${id}"]`)?.value?.trim()||'';
-   try{
-     await api(`/api/enfermeria/documentos/${id}`,{method:'PUT',data:{estado,observaciones:obs}});
-     toast(`Documento marcado como ${estado}.`);
-     await view('documentos_admin');
    }catch(err){parseErr(err)}
    return;
  }
@@ -3666,28 +3469,6 @@ document.addEventListener('submit',async e=>{
    finally{if(btn)btn.disabled=false}
    return;
  }
- if(form.classList.contains('form-subir-doc')){
-   e.preventDefault();
-   const docId=form.dataset.docId;
-   const file=form.querySelector('input[type=file]')?.files?.[0];
-   if(!file){toast('Selecciona un archivo.',true);return}
-   if(file.size > 1500000){toast('El archivo supera 1.5 MB.',true);return}
-   const btn=form.querySelector('button[type=submit]');
-   if(btn)btn.disabled=true;
-   try{
-     const dataUri=await new Promise((resolve,reject)=>{
-       const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
-     });
-     await studentApi(`/api/estudiante/documentos/${docId}/subir`,{
-       method:'POST',
-       data:{archivo_nombre:file.name,archivo_tipo:file.type,archivo_base64:dataUri}
-     });
-     toast('Documento enviado a Enfermeria.');
-     await view('portal_documentos');
-   }catch(err){parseErr(err)}
-   finally{if(btn)btn.disabled=false}
-   return;
- }
  if(form.id==='form-admin-campana'){
    e.preventDefault();
    const btn=form.querySelector('button[type=submit]');
@@ -3713,25 +3494,6 @@ document.addEventListener('submit',async e=>{
        toast('Campaña publicada.');
      }
      await view('campanas_admin');
-   }catch(err){parseErr(err)}
-   finally{if(btn)btn.disabled=false}
-   return;
- }
- if(form.id==='form-admin-doc-req'){
-   e.preventDefault();
-   const btn=form.querySelector('button[type=submit]');
-   if(btn)btn.disabled=true;
-   try{
-     await api('/api/enfermeria/documentos',{
-       method:'POST',
-       data:{
-         student_id:Number(form.elements.student_id?.value||0),
-         nombre_requisito:(form.elements.nombre_requisito?.value||'').trim(),
-         observaciones:(form.elements.observaciones?.value||'').trim()
-       }
-     });
-     toast('Requisito documental asignado al estudiante.');
-     await view('documentos_admin');
    }catch(err){parseErr(err)}
    finally{if(btn)btn.disabled=false}
    return;
@@ -4074,7 +3836,6 @@ document.addEventListener('drop',async e=>{
  else if(path === '/solicitudes_admin') { if(S.user) view('solicitudes_admin'); else view('login'); }
  else if(path === '/reportes_admin') { if(S.user) view('reportes_admin'); else view('login'); }
  else if(path === '/campanas_admin') { if(S.user) view('campanas_admin'); else view('login'); }
- else if(path === '/documentos_admin') { if(S.user) view('documentos_admin'); else view('login'); }
  else if(path === '/enfermeria' || path === '/dashboard') { if(S.user) view('dashboard'); else view('login'); }
  else if(path === '/login') { if(S.user) view('dashboard'); else view('login'); }
  else {
