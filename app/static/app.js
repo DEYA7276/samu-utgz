@@ -377,7 +377,6 @@ function studentMenu(){
   const s = S.studentData || {};
   const level = s.nivel_acceso || 0;
   const avisosCount = s.avisos_no_leidos || 0;
-  const msgsCount = s.mensajes_no_leidos || 0;
   const entries = [
     ['portal_inicio', 'home', 'Mi Expediente', true],
     ['portal_credencial', 'qr', 'Credencial QR', level >= 3],
@@ -386,11 +385,9 @@ function studentMenu(){
     ['portal_perfil', 'user', 'Mi Perfil de Salud', level >= 1],
     ['portal_emergencia', 'phone', 'Tarjeta de Emergencia', level >= 1],
     ['portal_solicitudes', 'clipboard', 'Solicitar Atencion', level >= 1],
-    ['portal_mensajes', 'mail', `Buzon de Mensajes ${msgsCount > 0 ? `<span class="badge-count" style="background:#ef4444;color:#fff;font-size:0.75rem;padding:2px 7px;border-radius:10px;margin-left:6px">${msgsCount}</span>` : ''}`, level >= 1],
     ['portal_reportes', 'alert-triangle', 'Reportar Problema', level >= 1],
     ['portal_documentos', 'clipboard', 'Documentos Pendientes', level >= 1],
-    ['portal_campanas', 'heart', 'Campañas de Salud', true],
-    ['portal_biblioteca', 'book', 'Biblioteca Medica', true]
+    ['portal_campanas', 'heart', 'Campañas de Salud', true]
   ];
   return `<aside class="sidebar">
     <a class="brand" href="/portal-estudiante" data-view="portal_inicio">
@@ -642,22 +639,6 @@ function portalInicioView(data){
           <div>
             ${level >= 1
               ? `<button class="btn secondary sm" data-view="portal_solicitudes">Solicitar / Seguimiento</button>`
-              : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
-          </div>
-        </div>
-
-        <div class="paper" style="margin:0;display:flex;flex-direction:column;justify-content:space-between">
-          <div>
-            <span class="eyebrow">Comunicacion Segura</span>
-            <h3 style="margin:6px 0 10px;color:var(--navy)">Buzon con Enfermeria</h3>
-            <p class="muted" style="font-size:0.88rem;margin:0 0 14px">
-              ${level >= 1 ? `Mensajes administrativos no urgentes (${data.mensajes_no_leidos || 0} sin leer).`
-                           : 'Disponible cuando tengas una ficha medica registrada.'}
-            </p>
-          </div>
-          <div>
-            ${level >= 1
-              ? `<button class="btn secondary sm" data-view="portal_mensajes">Abrir Buzon</button>`
               : `<button class="btn outline sm" disabled>${icon('lock',14)} Requiere ficha medica</button>`}
           </div>
         </div>
@@ -917,71 +898,6 @@ function portalCampanasView(data){
   `, 'Campañas de Salud', 'Prevencion y promocion de estilos de vida saludables');
 }
 
-function getOfflineBibIds(){
-  try{ return JSON.parse(localStorage.getItem('samu_biblioteca_offline_ids')||'[]'); }catch{ return []; }
-}
-function getOfflineBibArticles(){
-  try{ return JSON.parse(localStorage.getItem('samu_biblioteca_offline_data')||'[]'); }catch{ return []; }
-}
-
-function portalBibliotecaView(data){
-  const onlineList = (data && data.articulos) ? data.articulos : [];
-  const offlineSaved = getOfflineBibArticles();
-  const offlineIds = new Set(getOfflineBibIds());
-  const sourceList = S.bibOnlyOffline ? offlineSaved : (onlineList.length ? onlineList : offlineSaved);
-
-  const q = (S.bibQuery || '').toLowerCase();
-  const cat = S.bibCat || '';
-  const cats = [...new Set(sourceList.map(a => a.categoria).filter(Boolean))];
-
-  const filtered = sourceList.filter(a => {
-    if(cat && a.categoria !== cat) return false;
-    if(q && !a.titulo.toLowerCase().includes(q) && !a.contenido.toLowerCase().includes(q) && !(a.tags||[]).join(' ').toLowerCase().includes(q)) return false;
-    return true;
-  });
-
-  const catPills = [`<button type="button" class="filter-pill ${!cat?'active':''}" data-bib-cat="">Todas</button>`]
-    .concat(cats.map(c => `<button type="button" class="filter-pill ${cat===c?'active':''}" data-bib-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`))
-    .join('');
-
-  const cardsHtml = filtered.map(a => {
-    const saved = offlineIds.has(a.id);
-    return `
-      <div class="paper" style="margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-          <div>
-            <span class="chip info" style="margin-bottom:6px">${escapeHtml(a.categoria)}</span>
-            <h3 style="margin:4px 0 0;color:var(--navy)">${escapeHtml(a.titulo)}</h3>
-          </div>
-          <button type="button" class="btn ${saved?'green':'outline'} sm" data-bib-offline="${a.id}">
-            ${saved ? 'Guardado offline' : 'Guardar offline'}
-          </button>
-        </div>
-        <p style="margin:8px 0 0;font-size:0.9rem;color:var(--navy2);line-height:1.55;white-space:pre-wrap">${escapeHtml(a.contenido)}</p>
-        ${(a.tags && a.tags.length) ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">${a.tags.map(t=>`<span class="pill" style="font-size:0.72rem">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
-      </div>
-    `;
-  }).join('') || '<div class="empty">No se encontraron articulos autorizados con los filtros actuales.</div>';
-
-  return studentPortalLayout(`
-    <div style="max-width:820px;margin:0 auto">
-      <div class="warning-banner" style="margin-bottom:16px">
-        Material informativo y de primeros auxilios basicos autorizado por Enfermeria UTGZ. No genera diagnosticos ni tratamientos personalizados.
-      </div>
-      <div class="paper" style="margin-bottom:16px">
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
-          <input type="search" id="input-bib-search" value="${escapeHtml(S.bibQuery||'')}" placeholder="Buscar por tema, palabra clave..." style="flex:1;min-width:220px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--navy)">
-          <button type="button" class="btn ${S.bibOnlyOffline?'green':'outline'} sm" id="btn-bib-toggle-offline">
-            Solo guardados offline (${offlineIds.size})
-          </button>
-        </div>
-        <div class="filter-pills">${catPills}</div>
-      </div>
-      ${cardsHtml}
-    </div>
-  `, 'Biblioteca Medica', 'Prevencion, higiene, hidratacion y primeros auxilios basicos');
-}
-
 function badgeEstadoDocumento(estado){
   switch(estado){
     case 'pendiente': return '<span class="pill pending">Pendiente</span>';
@@ -1237,51 +1153,6 @@ function portalSolicitudesView(data){
       </section>
     </div>
   `, 'Solicitar Atencion', 'Registro y seguimiento de solicitudes no urgentes');
-}
-
-function portalMensajesView(data){
-  const msgs = data.mensajes || [];
-  const estadoLabel = st => st === 'leido' ? 'Leido' : st === 'recibido' ? 'Recibido' : 'Enviado';
-
-  const msgsHtml = msgs.map(m => {
-    const isMine = m.sender_role === 'estudiante';
-    return `
-      <div style="display:flex;flex-direction:column;align-items:${isMine ? 'flex-end' : 'flex-start'};margin-bottom:12px">
-        <div style="max-width:82%;padding:12px 15px;border-radius:14px;background:${isMine ? 'var(--sea)' : 'var(--paper)'};color:${isMine ? '#fff' : 'var(--navy)'};border:1px solid ${isMine ? 'var(--sea)' : 'var(--line)'}">
-          <div style="font-size:0.74rem;opacity:0.85;margin-bottom:4px;font-weight:700">
-            ${isMine ? 'Tu' : 'Enfermeria UTGZ'}
-          </div>
-          <div style="font-size:0.9rem;line-height:1.45;white-space:pre-wrap">${escapeHtml(m.mensaje)}</div>
-          <div style="font-size:0.72rem;opacity:0.8;margin-top:6px;text-align:right">
-            ${escapeHtml(m.fecha)} · ${escapeHtml(estadoLabel(m.estado))}
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('') || '<div class="empty">No hay mensajes en tu buzon. Puedes enviar una consulta administrativa no urgente abajo.</div>';
-
-  return studentPortalLayout(`
-    <div style="max-width:820px;margin:0 auto">
-      <div class="warning-banner" style="margin-bottom:18px">
-        <b>Canal administrativo y de orientacion:</b> No es un canal de urgencias ni de diagnostico medico. Tu conversacion es privada y solo puede ser consultada por ti y el personal de Enfermeria autorizado.
-      </div>
-
-      <section class="paper" style="margin-bottom:18px;max-height:420px;overflow-y:auto">
-        ${msgsHtml}
-      </section>
-
-      <section class="paper">
-        <form id="form-nuevo-mensaje-estudiante">
-          <label class="field">Escribir mensaje a Enfermeria (no urgente)
-            <textarea name="mensaje" rows="3" maxlength="1500" required placeholder="Escribe tu duda administrativa o consulta no urgente..."></textarea>
-          </label>
-          <div class="actions" style="margin-top:12px">
-            <button type="submit" class="btn green sm">Enviar mensaje</button>
-          </div>
-        </form>
-      </section>
-    </div>
-  `, 'Buzon de Mensajes Seguros', 'Comunicacion directa y privada con Enfermeria');
 }
 
 function portalReportesView(data){
@@ -1708,9 +1579,6 @@ function login(){
             <button class="btn primary" type="submit">Iniciar sesion</button>
             <p class="hint" id="login-hint-text">Acceso exclusivo para el personal de salud autorizado de la UTGZ.</p>
           </form>
-          <div style="margin-top:12px;text-align:center">
-            <button type="button" id="btn-webauthn-login" class="btn outline sm" style="width:100%">Acceso biometrico (huella / Face ID)</button>
-          </div>
 
           <hr class="divider">
           <p class="muted" style="margin-bottom:10px">Eres estudiante?</p>
@@ -1825,17 +1693,14 @@ function menu(){
    ['alertas','alert-triangle','Centro de Alertas'],
    ['fichas','fichas','Fichas médicas'],
    ['solicitudes_admin','clipboard','Solicitudes alumnos'],
-   ['mensajes_admin','mail','Buzon estudiantes'],
    ['reportes_admin','info','Reportes de ficha'],
    ['documentos_admin','fichas','Documentos alumnos'],
    ['campanas_admin','heart','Campañas de Salud'],
-   ['biblioteca_admin','book','Biblioteca Medica'],
    ['importar','importar','Importar alumnos'],
    ['bitacora','bitacora','Bitácora'],
    ['canalizaciones','canalizaciones','Canalizaciones'],
    ['inventario','inventario','Inventario'],
-   ['contactos','contactos','Correos guardados'],
-   ['seguridad_admin','shield','Seguridad biometrica']
+   ['contactos','contactos','Correos guardados']
  ];
  return `<aside class="sidebar"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermeria UTGZ</small></span></a><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
 }
@@ -1844,44 +1709,6 @@ function adminLayout(content,title,sub){
   return `<div class="shell">${menu()}<main class="workarea"><div class="topline"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(sub)}</p></div><div class="topline-actions">${syncBtn}${themeToggle()}<span class="user-pill">${escapeHtml(S.user?.name||'Enfermeria')}</span></div></div>${content}</main></div>`
 }
 function table(headers,rows){return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}"><div class="empty">No hay registros para mostrar.</div></td></tr>`}</tbody></table></div>`}
-
-function seguridadAdminView(data){
-  const list = data?.dispositivos || [];
-  const rows = list.map(d => [
-    escapeHtml(d.device_name || 'Dispositivo'),
-    escapeHtml(d.created || ''),
-    `${d.sign_count || 0} acceso(s)`,
-    `<button type="button" class="btn danger sm" data-webauthn-del="${d.id}">Eliminar</button>`
-  ].map(c => `<td>${c}</td>`).join('')).map(r => `<tr>${r}</tr>`);
-
-  return adminLayout(`
-    <div style="display:grid;gap:18px;max-width:860px">
-      <section class="paper">
-        <span class="eyebrow">Autenticacion Biometrica</span>
-        <h2 style="margin:6px 0 8px;color:var(--navy)">Registrar huella, Face ID o Windows Hello</h2>
-        <p class="hint" style="margin-bottom:16px">
-          Vincula este dispositivo a tu cuenta de enfermeria (${escapeHtml(S.user?.email||'')}) para iniciar sesion mas rapido sin escribir tu contrasena.
-        </p>
-        <div class="form-grid" style="grid-template-columns:1fr auto;align-items:end;gap:12px">
-          <label class="field" style="margin:0">Nombre del dispositivo (opcional)
-            <input type="text" id="input-webauthn-device" placeholder="Ej. Laptop Consultorio o Celular">
-          </label>
-          <button type="button" id="btn-webauthn-registrar" class="btn green">Registrar este dispositivo</button>
-        </div>
-      </section>
-
-      <section class="paper">
-        <div class="section-title">
-          <div>
-            <span class="eyebrow">Credenciales Activas</span>
-            <h2>Dispositivos registrados (${list.length})</h2>
-          </div>
-        </div>
-        ${table(['Dispositivo','Fecha de registro','Usos','Accion'], rows)}
-      </section>
-    </div>
-  `, 'Seguridad Biometrica', 'Gestion de acceso con huella o reconocimiento facial');
-}
 
 /* Alertas Médicas Estructuradas */
 function medicalAlertsHtml(alerts){
@@ -2017,61 +1844,6 @@ function solicitudesAdminView(data){
   `, 'Solicitudes de Atencion', 'Solicitudes no urgentes enviadas por estudiantes desde su portal');
 }
 
-function mensajesAdminView(convs, activeConv){
-  const listHtml = (convs || []).map(c => `
-    <button type="button" data-open-conv="${c.student_id}" style="width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:${activeConv?.estudiante?.id===c.student_id?'rgba(40,104,79,0.12)':'var(--paper)'};cursor:pointer">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong style="color:var(--navy);font-size:0.92rem">${escapeHtml(c.nombre_estudiante)}</strong>
-        ${c.no_leidos > 0 ? `<span style="background:#ef4444;color:#fff;font-size:0.72rem;padding:2px 7px;border-radius:10px">${c.no_leidos}</span>` : ''}
-      </div>
-      <div style="font-size:0.78rem;color:var(--muted);margin-top:2px">${escapeHtml(c.matricula)} · ${escapeHtml(c.ultima_fecha)}</div>
-      <div style="font-size:0.82rem;color:var(--navy2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(c.ultimo_mensaje)}</div>
-    </button>
-  `).join('') || '<div class="empty">No hay conversaciones iniciadas por estudiantes.</div>';
-
-  let threadHtml = '<div class="paper"><div class="empty">Selecciona un estudiante de la lista para ver y responder su conversacion.</div></div>';
-  if(activeConv){
-    const msgsHtml = (activeConv.mensajes || []).map(m => {
-      const isNurse = m.sender_role === 'enfermeria';
-      const st = m.estado === 'leido' ? 'Leido' : m.estado === 'recibido' ? 'Recibido' : 'Enviado';
-      return `
-        <div style="display:flex;flex-direction:column;align-items:${isNurse ? 'flex-end' : 'flex-start'};margin-bottom:10px">
-          <div style="max-width:80%;padding:10px 14px;border-radius:12px;background:${isNurse ? 'var(--navy)' : 'var(--bg)'};color:${isNurse ? '#fff' : 'var(--navy)'};border:1px solid var(--line)">
-            <div style="font-size:0.72rem;opacity:0.85;font-weight:700;margin-bottom:3px">${isNurse ? 'Enfermeria' : escapeHtml(activeConv.estudiante.nombre)}</div>
-            <div style="font-size:0.88rem;white-space:pre-wrap">${escapeHtml(m.mensaje)}</div>
-            <div style="font-size:0.7rem;opacity:0.75;margin-top:5px;text-align:right">${escapeHtml(m.fecha)} · ${st}</div>
-          </div>
-        </div>
-      `;
-    }).join('') || '<div class="empty">Sin mensajes aun.</div>';
-
-    threadHtml = `
-      <div class="paper">
-        <div style="border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px">
-          <strong style="color:var(--navy);font-size:1.05rem">${escapeHtml(activeConv.estudiante.nombre)}</strong>
-          <div class="muted" style="font-size:0.82rem">Matricula: ${escapeHtml(activeConv.estudiante.matricula)} · Folio: ${escapeHtml(activeConv.estudiante.folio)}</div>
-        </div>
-        <div style="max-height:380px;overflow-y:auto;margin-bottom:16px">${msgsHtml}</div>
-        <form id="form-responder-mensaje-admin" data-student-id="${activeConv.estudiante.id}">
-          <label class="field">Responder al estudiante
-            <textarea name="mensaje" rows="2" maxlength="1500" required placeholder="Escribe la respuesta administrativa o de orientacion..."></textarea>
-          </label>
-          <div class="actions" style="margin-top:10px">
-            <button type="submit" class="btn green sm">Enviar respuesta</button>
-          </div>
-        </form>
-      </div>
-    `;
-  }
-
-  return adminLayout(`
-    <div style="display:grid;grid-template-columns:minmax(250px,320px) 1fr;gap:18px;align-items:start">
-      <div>${listHtml}</div>
-      <div>${threadHtml}</div>
-    </div>
-  `, 'Buzon de Estudiantes', 'Mensajes administrativos y de orientacion organizados por alumno');
-}
-
 function reportesAdminView(data){
   const list = data.reportes || [];
   const filter = S.reporteFilter || '';
@@ -2178,61 +1950,6 @@ function campanasAdminView(data){
     </section>
     ${cards}
   `, 'Campañas de Salud', 'Administracion de campañas universitarias visibles en el portal estudiantil');
-}
-
-function bibliotecaAdminView(data){
-  const list = data.articulos || [];
-  const editing = S.editingArticulo || null;
-
-  const cards = list.map(a => `
-    <div class="paper" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
-        <div>
-          <span class="chip info">${escapeHtml(a.categoria)}</span>
-          <h4 style="margin:6px 0 0;color:var(--navy)">${escapeHtml(a.titulo)}</h4>
-        </div>
-        <span class="pill ${a.publicado?'success':'warn'}">${a.publicado?'Publicado':'Oculto'}</span>
-      </div>
-      <p style="margin:8px 0;font-size:0.86rem;color:var(--navy2);white-space:pre-wrap">${escapeHtml(a.contenido.slice(0,220))}${a.contenido.length>220?'...':''}</p>
-      <div class="actions" style="margin-top:8px">
-        <button type="button" class="btn secondary sm" data-bib-edit="${a.id}">Editar</button>
-        ${a.publicado ? `<button type="button" class="btn outline sm" data-bib-unpub="${a.id}">Ocultar</button>` : ''}
-      </div>
-    </div>
-  `).join('') || '<div class="empty">No hay articulos en la biblioteca todavia.</div>';
-
-  return adminLayout(`
-    <section class="paper" style="margin-bottom:20px">
-      <span class="eyebrow">${editing ? 'Editar Articulo' : 'Nuevo Articulo'}</span>
-      <h3 style="margin:6px 0 12px;color:var(--navy)">${editing ? 'Modificar Articulo Informativo' : 'Publicar Articulo en Biblioteca'}</h3>
-      <form id="form-admin-articulo" data-edit-id="${editing ? editing.id : ''}">
-        <div class="form-grid">
-          <label class="field">Titulo *
-            <input name="titulo" required maxlength="180" value="${escapeHtml(editing?.titulo||'')}">
-          </label>
-          <label class="field">Categoria *
-            <select name="categoria" required>
-              ${['Primeros Auxilios','Prevencion','Higiene','Hidratacion','Salud Mental','Emergencias'].map(cat=>`<option ${editing?.categoria===cat?'selected':''}>${cat}</option>`).join('')}
-            </select>
-          </label>
-          <label class="field">Etiquetas (separadas por coma)
-            <input name="tags" maxlength="290" value="${escapeHtml((editing?.tags||[]).join(', '))}" placeholder="Ej. desmayo, calor, primeros auxilios">
-          </label>
-          <label class="field" style="display:flex;align-items:center;gap:8px;padding-top:24px">
-            <input type="checkbox" name="publicado" ${editing ? (editing.publicado?'checked':'') : 'checked'}> Publicado para estudiantes
-          </label>
-          <label class="field" style="grid-column:1/-1">Contenido informativo autorizado *
-            <textarea name="contenido" rows="4" required maxlength="8000">${escapeHtml(editing?.contenido||'')}</textarea>
-          </label>
-        </div>
-        <div class="actions" style="margin-top:14px">
-          <button type="submit" class="btn green sm">${editing ? 'Guardar cambios' : 'Publicar articulo'}</button>
-          ${editing ? `<button type="button" class="btn outline sm" id="btn-cancel-bib-edit">Cancelar edicion</button>` : ''}
-        </div>
-      </form>
-    </section>
-    ${cards}
-  `, 'Biblioteca Medica', 'Contenido educativo revisado y autorizado por Enfermeria');
 }
 
 function documentosAdminView(data, students){
@@ -3055,20 +2772,6 @@ async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});
    }catch(e){root.innerHTML=portalCampanasView({campanas:[]});}
    return;
  }
- if(v==='portal_biblioteca'){
-   if(!S.studentData){await view('login_estudiante');return}
-   history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando biblioteca...</p></div>','Biblioteca Medica','Primeros auxilios y prevencion');
-   try{
-     const data=await api('/api/biblioteca');
-     S.bibData=data;
-     root.innerHTML=portalBibliotecaView(data);
-   }catch(e){
-     S.bibData={articulos:getOfflineBibArticles()};
-     root.innerHTML=portalBibliotecaView(S.bibData);
-   }
-   return;
- }
  if(v==='portal_documentos'){
    if(!S.studentData){await view('login_estudiante');return}
    if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
@@ -3112,21 +2815,6 @@ async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});
    }catch(e){parseErr(e);root.innerHTML=portalSolicitudesView({solicitudes:[]});}
    return;
  }
- if(v==='portal_mensajes'){
-   if(!S.studentData){await view('login_estudiante');return}
-   if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
-   history.replaceState({},'', '/portal-estudiante');
-   root.innerHTML=studentPortalLayout('<div class="paper"><p class="muted">Cargando mensajes...</p></div>','Buzon de Mensajes Seguros','Comunicacion con Enfermeria');
-   try{
-     const data=await studentApi('/api/estudiante/mensajes');
-     if(S.studentData){
-       S.studentData.mensajes_no_leidos=0;
-       try{sessionStorage.setItem('samu_student_data',JSON.stringify(S.studentData));localStorage.setItem('samu_student_data',JSON.stringify(S.studentData));}catch{}
-     }
-     root.innerHTML=portalMensajesView(data);
-   }catch(e){parseErr(e);root.innerHTML=portalMensajesView({mensajes:[]});}
-   return;
- }
  if(v==='portal_reportes'){
    if(!S.studentData){await view('login_estudiante');return}
    if((S.studentData.nivel_acceso||0)<1){toast('Esta funcion requiere tener una ficha medica registrada.',true);await view('portal_inicio');return}
@@ -3158,25 +2846,12 @@ async function view(v){S.view=v;S.selectedId=null;lrLog('Navegacion',{vista:v});
   if(v==='contactos'){S.contacts=await api('/api/contactos');html=contactos(S.contacts)}
   if(v==='alertas'){const data=await api('/api/resumen');html=alertasView(data)}
   if(v==='solicitudes_admin'){const data=await api('/api/enfermeria/solicitudes');S.solicitudesData=data;html=solicitudesAdminView(data)}
-  if(v==='mensajes_admin'){
-    const data=await api('/api/enfermeria/mensajes');
-    S.conversaciones=data.conversaciones||[];
-    if(S.activeConvStudentId){
-      try{S.activeConv=await api(`/api/enfermeria/mensajes/${S.activeConvStudentId}`);}catch{S.activeConv=null;}
-    }else{S.activeConv=null;}
-    html=mensajesAdminView(S.conversaciones, S.activeConv);
-  }
   if(v==='reportes_admin'){const data=await api('/api/enfermeria/reportes');S.reportesData=data;html=reportesAdminView(data)}
   if(v==='campanas_admin'){const data=await api('/api/enfermeria/campanas');S.campanasAdminData=data;html=campanasAdminView(data)}
-  if(v==='biblioteca_admin'){const data=await api('/api/enfermeria/biblioteca');S.bibliotecaAdminData=data;html=bibliotecaAdminView(data)}
   if(v==='documentos_admin'){
     const [data, studs]=await Promise.all([api('/api/enfermeria/documentos'), api('/api/fichas')]);
     S.docsAdminData=data;S.students=studs;
     html=documentosAdminView(data, studs);
-  }
-  if(v==='seguridad_admin'){
-    const data=await api('/api/webauthn/mis-dispositivos');
-    html=seguridadAdminView(data);
   }
   if(html){root.innerHTML=html;setupSignatures()}
  }catch(e){root.innerHTML=adminLayout(`<section class="paper"><div class="warning-banner">${escapeHtml(e.message)}</div><button class="btn secondary" data-view="dashboard">Volver al inicio</button></section>`,'Error','No se pudo cargar el módulo')}
@@ -3244,13 +2919,6 @@ document.addEventListener('change',async e=>{
 
 document.addEventListener('input',e=>{
   if(e.target?.name==='fecha_nacimiento')updateAge();
-  if(e.target?.id==='input-bib-search'){
-    S.bibQuery=e.target.value||'';
-    const pos=e.target.selectionStart||S.bibQuery.length;
-    $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
-    const inp=$('#input-bib-search');
-    if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch{}}
-  }
   if(e.target?.id==='input-doc-search'){
     S.docQuery=e.target.value||'';
     const pos=e.target.selectionStart||S.docQuery.length;
@@ -3380,12 +3048,6 @@ document.addEventListener('click',async e=>{
    }catch(err){parseErr(err)}
    return;
  }
- const openConvBtn=e.target.closest('[data-open-conv]');
- if(openConvBtn){
-   S.activeConvStudentId=Number(openConvBtn.dataset.openConv);
-   await view('mensajes_admin');
-   return;
- }
  const repFilterBtn=e.target.closest('[data-rep-filter]');
  if(repFilterBtn){
    S.reporteFilter=repFilterBtn.dataset.repFilter;
@@ -3402,35 +3064,6 @@ document.addEventListener('click',async e=>{
      toast(`Reporte actualizado a ${estado}.`);
      await view('reportes_admin');
    }catch(err){parseErr(err)}
-   return;
- }
- const bibCatBtn=e.target.closest('[data-bib-cat]');
- if(bibCatBtn){
-   S.bibCat=bibCatBtn.dataset.bibCat;
-   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
-   return;
- }
- if(targetEl.id==='btn-bib-toggle-offline'){
-   S.bibOnlyOffline=!S.bibOnlyOffline;
-   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
-   return;
- }
- const bibOffBtn=e.target.closest('[data-bib-offline]');
- if(bibOffBtn){
-   const id=Number(bibOffBtn.dataset.bibOffline);
-   let ids=getOfflineBibIds();
-   let arts=getOfflineBibArticles();
-   if(ids.includes(id)){
-     ids=ids.filter(x=>x!==id);
-     arts=arts.filter(x=>x.id!==id);
-     toast('Articulo quitado de consulta offline.');
-   }else{
-     const found=(S.bibData?.articulos||[]).find(x=>x.id===id);
-     if(found){ids.push(id);arts.push(found);}
-     toast('Articulo guardado para consulta offline.');
-   }
-   try{localStorage.setItem('samu_biblioteca_offline_ids',JSON.stringify(ids));localStorage.setItem('samu_biblioteca_offline_data',JSON.stringify(arts));}catch{}
-   $('#app').innerHTML=portalBibliotecaView(S.bibData||{articulos:[]});
    return;
  }
  const campEditBtn=e.target.closest('[data-camp-edit]');
@@ -3465,28 +3098,6 @@ document.addEventListener('click',async e=>{
      await api(`/api/enfermeria/campanas/${id}`,{method:'DELETE'});
      toast('Campaña archivada.');
      await view('campanas_admin');
-   }catch(err){parseErr(err)}
-   return;
- }
- const bibEditBtn=e.target.closest('[data-bib-edit]');
- if(bibEditBtn){
-   const id=Number(bibEditBtn.dataset.bibEdit);
-   S.editingArticulo=(S.bibliotecaAdminData?.articulos||[]).find(a=>a.id===id)||null;
-   $('#app').innerHTML=bibliotecaAdminView(S.bibliotecaAdminData||{articulos:[]});
-   return;
- }
- if(targetEl.id==='btn-cancel-bib-edit'){
-   S.editingArticulo=null;
-   $('#app').innerHTML=bibliotecaAdminView(S.bibliotecaAdminData||{articulos:[]});
-   return;
- }
- const bibUnpubBtn=e.target.closest('[data-bib-unpub]');
- if(bibUnpubBtn){
-   const id=Number(bibUnpubBtn.dataset.bibUnpub);
-   try{
-     await api(`/api/enfermeria/biblioteca/${id}`,{method:'DELETE'});
-     toast('Articulo ocultado del portal estudiantil.');
-     await view('biblioteca_admin');
    }catch(err){parseErr(err)}
    return;
  }
@@ -3617,89 +3228,6 @@ document.addEventListener('click',async e=>{
      t.innerHTML=origHtml;
      parseErr(err);
    }
-   return;
- }
-
- if(t.id==='btn-webauthn-login'){
-   if(!window.PublicKeyCredential){
-     toast('Tu navegador no soporta acceso biometrico. Usa Chrome o Edge actualizado.',true);
-     return;
-   }
-   const emailInput=$('#login-form')?.elements?.email;
-   const email=(emailInput?.value||'').trim();
-   if(!email){toast('Ingresa tu correo antes de usar el acceso biometrico.',true);emailInput?.focus();return;}
-   t.disabled=true;t.textContent='Verificando...';
-   try{
-     const opts=await api(`/api/webauthn/autenticacion/opciones?email=${encodeURIComponent(email)}`);
-     // Decodificar challenge y allowCredentials para WebAuthn
-     const challenge=base64urlDecode(opts.challenge);
-     const allowCreds=(opts.allowCredentials||[]).map(c=>({type:'public-key',id:base64urlDecode(c.id)}));
-     const assertion=await navigator.credentials.get({publicKey:{
-       challenge,rpId:opts.rpId,allowCredentials:allowCreds,
-       userVerification:'required',timeout:opts.timeout||60000
-     }});
-     const id=base64urlEncode(new Uint8Array(assertion.rawId));
-     const res=await api('/api/webauthn/autenticacion/verificar',{method:'POST',data:{nurse_id:opts.nurse_id,id}});
-     S.user=res.user||{name:res.nombre};
-     S.csrf=res.csrf||'';
-     localStorage.setItem('samu-cached-user',JSON.stringify({user:S.user,csrf:S.csrf}));
-     lrIdentify(S.user?.email||S.user?.name,{name:S.user?.name||'',email:S.user?.email||'',role:'enfermeria'});
-     lrLog('Login enfermeria WebAuthn');
-     toast(`Acceso biometrico autorizado. Bienvenida(o), ${res.nombre||''}`);
-     await view('dashboard');
-   }catch(err){
-     if(err.name==='NotAllowedError')toast('Verificacion biometrica cancelada por el usuario.',true);
-     else if(err.name==='SecurityError')toast('El acceso biometrico solo funciona en HTTPS.',true);
-     else parseErr(err);
-   }finally{t.disabled=false;t.textContent='Acceso biometrico (huella / Face ID)';}
-   return;
- }
-
- if(t.id==='btn-webauthn-registrar'){
-   if(!window.PublicKeyCredential){
-     toast('Tu navegador no soporta registro biometrico. Usa Chrome o Edge actualizado.',true);
-     return;
-   }
-   t.disabled=true;t.textContent='Esperando biometria...';
-   try{
-     const opts=await api('/api/webauthn/registro/opciones');
-     const publicKey={
-       challenge:base64urlDecode(opts.challenge),
-       rp:opts.rp,
-       user:{
-         id:base64urlDecode(opts.user.id),
-         name:opts.user.name,
-         displayName:opts.user.displayName
-       },
-       pubKeyCredParams:opts.pubKeyCredParams,
-       authenticatorSelection:opts.authenticatorSelection,
-       timeout:opts.timeout||60000,
-       attestation:opts.attestation||'none'
-     };
-     const cred=await navigator.credentials.create({publicKey});
-     const id=base64urlEncode(new Uint8Array(cred.rawId));
-     const pubKeyBuf=cred.response.getPublicKey?cred.response.getPublicKey():cred.response.attestationObject;
-     const public_key=base64urlEncode(new Uint8Array(pubKeyBuf));
-     const device_name=($('#input-webauthn-device')?.value||'').trim()||navigator.platform||'Dispositivo';
-     const res=await api('/api/webauthn/registro/verificar',{method:'POST',data:{id,public_key,device_name}});
-     toast(res.mensaje||'Dispositivo biometrico registrado correctamente.');
-     await view('seguridad_admin');
-   }catch(err){
-     if(err.name==='NotAllowedError')toast('Registro biometrico cancelado o sin sensor disponible en este dispositivo.',true);
-     else if(err.name==='SecurityError')toast('El registro biometrico requiere HTTPS.',true);
-     else parseErr(err);
-   }finally{t.disabled=false;t.textContent='Registrar este dispositivo';}
-   return;
- }
-
- if(t.dataset.webauthnDel){
-   const credId=t.dataset.webauthnDel;
-   t.disabled=true;
-   try{
-     await api(`/api/webauthn/dispositivo/${credId}`,{method:'DELETE'});
-     toast('Dispositivo biometrico eliminado.');
-     await view('seguridad_admin');
-   }catch(err){parseErr(err);t.disabled=false;}
    return;
  }
 
@@ -4124,19 +3652,6 @@ document.addEventListener('submit',async e=>{
    finally{if(btn)btn.disabled=false}
    return;
  }
- if(form.id==='form-nuevo-mensaje-estudiante'){
-   e.preventDefault();
-   const btn=form.querySelector('button[type=submit]');
-   if(btn)btn.disabled=true;
-   try{
-     const mensaje=(form.elements.mensaje?.value||'').trim();
-     await studentApi('/api/estudiante/mensajes',{method:'POST',data:{mensaje}});
-     toast('Mensaje enviado a Enfermeria.');
-     await view('portal_mensajes');
-   }catch(err){parseErr(err)}
-   finally{if(btn)btn.disabled=false}
-   return;
- }
  if(form.id==='form-nuevo-reporte-ficha'){
    e.preventDefault();
    const btn=form.querySelector('button[type=submit]');
@@ -4147,20 +3662,6 @@ document.addEventListener('submit',async e=>{
      const res=await studentApi('/api/estudiante/reportes',{method:'POST',data:{tipo,descripcion}});
      toast(`Ticket generado: ${res.reporte?.folio||''}`);
      await view('portal_reportes');
-   }catch(err){parseErr(err)}
-   finally{if(btn)btn.disabled=false}
-   return;
- }
- if(form.id==='form-responder-mensaje-admin'){
-   e.preventDefault();
-   const btn=form.querySelector('button[type=submit]');
-   if(btn)btn.disabled=true;
-   try{
-     const sid=form.dataset.studentId;
-     const mensaje=(form.elements.mensaje?.value||'').trim();
-     await api(`/api/enfermeria/mensajes/${sid}`,{method:'POST',data:{mensaje}});
-     toast('Respuesta enviada al estudiante.');
-     await view('mensajes_admin');
    }catch(err){parseErr(err)}
    finally{if(btn)btn.disabled=false}
    return;
@@ -4212,32 +3713,6 @@ document.addEventListener('submit',async e=>{
        toast('Campaña publicada.');
      }
      await view('campanas_admin');
-   }catch(err){parseErr(err)}
-   finally{if(btn)btn.disabled=false}
-   return;
- }
- if(form.id==='form-admin-articulo'){
-   e.preventDefault();
-   const btn=form.querySelector('button[type=submit]');
-   if(btn)btn.disabled=true;
-   try{
-     const editId=form.dataset.editId;
-     const payload={
-       titulo:(form.elements.titulo?.value||'').trim(),
-       categoria:(form.elements.categoria?.value||'').trim(),
-       tags:(form.elements.tags?.value||'').trim(),
-       publicado:!!form.elements.publicado?.checked,
-       contenido:(form.elements.contenido?.value||'').trim()
-     };
-     if(editId){
-       await api(`/api/enfermeria/biblioteca/${editId}`,{method:'PUT',data:payload});
-       S.editingArticulo=null;
-       toast('Articulo actualizado.');
-     }else{
-       await api('/api/enfermeria/biblioteca',{method:'POST',data:payload});
-       toast('Articulo publicado.');
-     }
-     await view('biblioteca_admin');
    }catch(err){parseErr(err)}
    finally{if(btn)btn.disabled=false}
    return;
@@ -4597,10 +4072,8 @@ document.addEventListener('drop',async e=>{
  else if(path === '/canalizaciones') { if(S.user) view('canalizaciones'); else view('login'); }
  else if(path === '/inventario') { if(S.user) view('inventario'); else view('login'); }
  else if(path === '/solicitudes_admin') { if(S.user) view('solicitudes_admin'); else view('login'); }
- else if(path === '/mensajes_admin') { if(S.user) view('mensajes_admin'); else view('login'); }
  else if(path === '/reportes_admin') { if(S.user) view('reportes_admin'); else view('login'); }
  else if(path === '/campanas_admin') { if(S.user) view('campanas_admin'); else view('login'); }
- else if(path === '/biblioteca_admin') { if(S.user) view('biblioteca_admin'); else view('login'); }
  else if(path === '/documentos_admin') { if(S.user) view('documentos_admin'); else view('login'); }
  else if(path === '/enfermeria' || path === '/dashboard') { if(S.user) view('dashboard'); else view('login'); }
  else if(path === '/login') { if(S.user) view('dashboard'); else view('login'); }

@@ -1,10 +1,10 @@
 // Service Worker PWA para SAMU UTGZ - Offline avanzado, Background Sync y Web Push
-const CACHE = 'samu-pwa-v3.0.10';
+const CACHE = 'samu-pwa-v3.0.11';
 const ASSETS = [
   '/',
   '/index.html',
-  '/static/style.css?v=3.0.10',
-  '/static/app.js?v=3.0.10',
+  '/static/style.css?v=3.0.11',
+  '/static/app.js?v=3.0.11',
   '/manifest.webmanifest',
   '/static/assets/samu-original.png',
   '/static/assets/icon-192.png',
@@ -49,8 +49,7 @@ self.addEventListener('fetch', event => {
 
   // Endpoints de API del estudiante que pueden encolarse offline
   const offlineCapable = [
-    '/api/estudiante/solicitudes',
-    '/api/estudiante/mensajes'
+    '/api/estudiante/solicitudes'
   ];
   const isOfflineCapable = req.method === 'POST' && offlineCapable.some(p => url.pathname.startsWith(p));
 
