@@ -2023,6 +2023,7 @@ function dashboard(d){
           <h2>Panel Operativo de Enfermería</h2>
           <p class="hint">Acceso rápido a las funciones principales del consultorio universitario</p>
         </div>
+        <button type="button" id="btn-cargar-demo" class="btn outline sm">Cargar datos de prueba</button>
       </div>
       ${quickActions}
     </section>
@@ -3044,6 +3045,16 @@ document.addEventListener('click',async e=>{
      t.innerHTML=origHtml;
      parseErr(err);
    }
+   return;
+ }
+
+ if(t.id==='btn-cargar-demo'){
+   t.disabled=true;t.textContent='Cargando datos...';
+   try{
+     const res=await api('/api/enfermeria/cargar-demo',{method:'POST'});
+     toast(res.mensaje||'Datos de prueba cargados.');
+     await view('dashboard');
+   }catch(err){parseErr(err);t.disabled=false;t.textContent='Cargar datos de prueba';}
    return;
  }
 
