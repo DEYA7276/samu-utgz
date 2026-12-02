@@ -2715,18 +2715,34 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
         "Luis Martinez Perez", "Sofia Jimenez Ruiz", "Diego Morales Vega",
         "Valentina Reyes Soto", "Andres Flores Castro", "Isabella Romero Diaz",
         "Sebastian Guerrero Nunez", "Camila Ortega Mendoza", "Mateo Vargas Rios",
+        "Fernanda Silva Navarro", "Alejandro Castro Ortiz", "Daniela Mendoza Luna",
+        "Emiliano Vargas Pena", "Lucia Herrera Campos", "Gabriel Rojas Paredes",
+        "Valeria Guzman Salazar", "Santiago Ibarra Medina", "Renata Aguilar Fuentes",
+        "Nicolas Delgado Carrillo", "Mariana Ponce Cabrera", "Tomas Cabrera Chavez",
+        "Paula Dominguez Leon", "Hector Serrano Maldonado", "Natalia Espinoza Cruz",
+        "Javier Molina Bautista", "Andrea Sandoval Cortes", "Ricardo Luna Figueroa",
+        "Elena Navarro Vazquez", "Oscar Paredes Reyes", "Jimena Salazar Franco",
+        "Eduardo Medina Morales", "Ximena Fuentes Gutierrez", "Mauricio Carrillo Rios",
+        "Regina Chavez Estrada", "Ivan Leon Marquez", "Abril Maldonado Torres",
+        "Bruno Bautista Vega"
     ]
-    matriculas = [f"UTGZ{2024000+i}" for i in range(1, 13)]
+    matriculas = [f"UTGZ{2024000+i}" for i in range(1, 41)]
     motivos = [
         "Dolor de cabeza", "Malestar estomacal", "Mareo", "Dolor muscular",
         "Fiebre", "Corte o herida leve", "Presion arterial alta", "Reaccion alergica",
-        "Golpe o contusion", "Consulta general", "Dolor de garganta", "Cansancio extremo"
+        "Golpe o contusion", "Consulta general", "Dolor de garganta", "Cansancio extremo",
+        "Nauseas", "Crisis de ansiedad", "Curacion menor", "Control de signos vitales"
+    ]
+    programas = [
+        "Lic. en Enfermeria", "T.S.U. en Administracion",
+        "Ing. en Tecnologias de la Informacion", "T.S.U. en Contaduria",
+        "Ing. en Mecatronica", "T.S.U. en Turismo"
     ]
 
-    # 1. Fichas medicas
+    # 1. Fichas medicas (40 registros)
     student_ids = []
     created_fichas = 0
-    estados_f = ["pendiente_revision", "pendiente_revision", "en_revision", "validada", "requiere_correccion"]
+    estados_f = ["pendiente_revision", "pendiente_revision", "en_revision", "validada", "validada", "requiere_correccion"]
     for i, (nom, mat) in enumerate(zip(nombres, matriculas)):
         ex = db.scalar(select(Student).where(Student.matricula == mat))
         if ex:
@@ -2741,19 +2757,19 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
             estado=estados_f[i % len(estados_f)],
             datos={
                 "nombre_aspirante": nom,
-                "fecha_nacimiento": f"200{(i%9)+1}-0{(i%9)+1}-15",
+                "fecha_nacimiento": f"200{(i%9)+1}-0{(i%9)+1}-{(i%25)+1:02d}",
                 "sexo": "Hombre" if i % 2 == 0 else "Mujer",
-                "programa_educativo": ["Lic. en Enfermeria", "T.S.U. en Administracion", "Ing. en Tecnologias de la Informacion", "T.S.U. en Contaduria"][i % 4],
+                "programa_educativo": programas[i % len(programas)],
                 "cuatrimestre": str((i % 9) + 1),
                 "telefono_celular": f"766555{1000+i}",
                 "nombre_padre_tutor": f"Tutor Demo {i+1}",
                 "telefono_padre_tutor": f"766444{2000+i}",
-                "tipo_sangre": ["O+", "A+", "B+", "AB+", "O-"][i % 5],
-                "alergia_medicamentos": "Ninguna conocida",
-                "padecimientos": "Ninguno",
+                "tipo_sangre": ["O+", "A+", "B+", "AB+", "O-", "A-"][i % 6],
+                "alergia_medicamentos": "Ninguna conocida" if i % 4 != 0 else "Penicilina",
+                "padecimientos": "Ninguno" if i % 5 != 0 else "Asma leve",
                 "autoriza_traslado": True,
             },
-            created=ago(random.randint(5, 180)),
+            created=ago(random.randint(3, 220)),
             status_updated=ago(random.randint(1, 30)),
         )
         db.add(s)
@@ -2761,12 +2777,13 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
         student_ids.append(s.id)
         created_fichas += 1
 
-    # 2. Atenciones (solo si hay menos de 20 atenciones registradas para evitar duplicar en clics repetidos)
+    # 2. Atenciones (~320 registros en ultimos 8 meses + esta semana + hoy)
     att_count = db.scalar(select(func.count(Attention.id))) or 0
     created_att = 0
-    if att_count < 20 and student_ids:
-        for _ in range(85):
-            dias = random.randint(1, 200)
+    if att_count < 300 and student_ids:
+        faltan = 300 - att_count
+        for _ in range(faltan):
+            dias = random.randint(1, 240)
             si = random.randint(0, len(student_ids) - 1)
             mot = random.choice(motivos)
             db.add(Attention(
@@ -2774,70 +2791,97 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
                 nombre=nombres[si],
                 matricula=matriculas[si],
                 fecha=(today - timedelta(days=dias)).isoformat(),
-                hora=f"{random.randint(7,16):02d}:{random.choice(['00','15','30','45'])}",
+                hora=f"{random.randint(7,18):02d}:{random.choice(['00','15','30','45'])}",
                 creator_id=nurse_id,
-                datos={"motivo_consulta": mot, "observaciones": f"Atencion de rutina ({mot.lower()}).", "temperatura": f"{random.uniform(36.1, 38.5):.1f}", "presion_arterial": f"{random.randint(110,132)}/{random.randint(70,86)}", "tratamiento": "Valoracion y medicamento"},
+                datos={"motivo_consulta": mot, "observaciones": f"Atencion de rutina ({mot.lower()}).", "temperatura": f"{random.uniform(36.1, 38.7):.1f}", "presion_arterial": f"{random.randint(108,136)}/{random.randint(68,88)}", "tratamiento": "Valoracion y medicamento"},
                 created=ago(dias),
             ))
             created_att += 1
-        for k in range(3):
-            si = k % len(student_ids)
+        for k in range(10):
+            si = (k * 3) % len(student_ids)
+            mot = motivos[k % len(motivos)]
             db.add(Attention(
                 student_id=student_ids[si],
                 nombre=nombres[si],
                 matricula=matriculas[si],
                 fecha=today.isoformat(),
-                hora=f"{8+k:02d}:20",
+                hora=f"{8+(k%9):02d}:{(k*5)%60:02d}",
                 creator_id=nurse_id,
-                datos={"motivo_consulta": motivos[k], "observaciones": "Atencion registrada hoy.", "temperatura": "36.6", "presion_arterial": "120/80", "tratamiento": "Reposo y seguimiento"},
+                datos={"motivo_consulta": mot, "observaciones": "Atencion registrada hoy.", "temperatura": "36.6", "presion_arterial": "120/80", "tratamiento": "Reposo y seguimiento"},
                 created=t_now,
             ))
             created_att += 1
 
-    # 3. Canalizaciones
+    # 3. Canalizaciones (hasta 24 registros)
     ref_count = db.scalar(select(func.count(Referral.id))) or 0
     created_ref = 0
-    if ref_count < 3 and student_ids:
-        instancias = ["Hospital General", "IMSS Clinica 42", "ISSSTE Regional", "Cruz Roja"]
-        motivos_c = ["Seguimiento medico", "Estudio de rayos X", "Reaccion alergica", "Control de presion arterial", "Valoracion especializada", "Fiebre persistente"]
-        for i in range(6):
-            si = i % len(student_ids)
-            dias = random.randint(3, 120)
+    if ref_count < 24 and student_ids:
+        instancias = ["Hospital General", "IMSS Clinica 42", "ISSSTE Regional", "Cruz Roja", "Centro de Salud UTGZ"]
+        motivos_c = [
+            "Seguimiento medico", "Estudio de rayos X", "Reaccion alergica",
+            "Control de presion arterial", "Valoracion especializada", "Fiebre persistente",
+            "Posible esguince", "Dolor abdominal agudo", "Valoracion oftalmologica", "Control metabolico"
+        ]
+        for i in range(24 - ref_count):
+            si = (i * 2) % len(student_ids)
+            dias = random.randint(2, 160)
             db.add(Referral(
                 student_id=student_ids[si],
                 nombre=nombres[si],
                 fecha=(today - timedelta(days=dias)).isoformat(),
                 creator_id=nurse_id,
-                datos={"motivo_canalizacion": motivos_c[i], "instancia_externa": instancias[i % len(instancias)], "estado": ["pendiente", "pendiente", "enviada", "archivada"][i % 4], "observaciones": "Canalizado por Enfermeria UTGZ.", "matricula": matriculas[si]},
+                datos={"motivo_canalizacion": motivos_c[i % len(motivos_c)], "instancia_externa": instancias[i % len(instancias)], "estado": ["pendiente", "pendiente", "enviada", "archivada"][i % 4], "observaciones": "Canalizado por Enfermeria UTGZ.", "matricula": matriculas[si]},
                 created=ago(dias),
             ))
             created_ref += 1
 
-    # 4. Inventario cuatrimestre actual + alertas
+    # 4. Inventario cuatrimestre actual + anteriores (20 items variados)
     q_actual = "septiembre 2026 - diciembre 2026"
+    q_prev = "mayo 2026 - agosto 2026"
     inv_items = [
-        ("Paracetamol 500mg", "Analgesico y antipiretico", (today + timedelta(days=360)).isoformat(), 40, 2, 5),
-        ("Ibuprofeno 400mg", "Antiinflamatorio", (today + timedelta(days=25)).isoformat(), 20, 12, 5),
-        ("Alcohol 96 grados", "Antiseptico", (today + timedelta(days=180)).isoformat(), 15, 0, 3),
-        ("Suero Vida Oral", "Rehidratacion oral", (today - timedelta(days=15)).isoformat(), 30, 8, 5),
-        ("Gasas esteriles 10x10", "Material de curacion", (today + timedelta(days=400)).isoformat(), 50, 35, 10),
-        ("Vendas elasticas 5cm", "Inmovilizacion", (today + timedelta(days=500)).isoformat(), 25, 18, 5),
-        ("Loratadina 10mg", "Antihistaminico", (today + timedelta(days=240)).isoformat(), 30, 3, 5),
+        ("Paracetamol 500mg", "Analgesico y antipiretico", (today + timedelta(days=360)).isoformat(), 40, 2, 5, q_actual),
+        ("Ibuprofeno 400mg", "Antiinflamatorio", (today + timedelta(days=25)).isoformat(), 20, 12, 5, q_actual),
+        ("Alcohol 96 grados", "Antiseptico", (today + timedelta(days=180)).isoformat(), 15, 0, 3, q_actual),
+        ("Suero Vida Oral", "Rehidratacion oral", (today - timedelta(days=15)).isoformat(), 30, 8, 5, q_actual),
+        ("Gasas esteriles 10x10", "Material de curacion", (today + timedelta(days=400)).isoformat(), 50, 35, 10, q_actual),
+        ("Vendas elasticas 5cm", "Inmovilizacion", (today + timedelta(days=500)).isoformat(), 25, 18, 5, q_actual),
+        ("Loratadina 10mg", "Antihistaminico", (today + timedelta(days=240)).isoformat(), 30, 3, 5, q_actual),
+        ("Ketorolaco 10mg", "Analgesico potente", (today + timedelta(days=40)).isoformat(), 20, 10, 5, q_actual),
+        ("Omeprazol 20mg", "Protector gastrico", (today + timedelta(days=300)).isoformat(), 30, 22, 6, q_actual),
+        ("Metoclopramida 10mg", "Antiemetico", (today + timedelta(days=190)).isoformat(), 24, 15, 5, q_actual),
+        ("Guantes latex M", "Proteccion personal", (today + timedelta(days=600)).isoformat(), 100, 65, 20, q_actual),
+        ("Cubrebocas tricapa", "Proteccion respiratoria", (today + timedelta(days=500)).isoformat(), 100, 4, 15, q_actual),
+        ("Agua oxigenada", "Antiseptico topico", (today + timedelta(days=210)).isoformat(), 10, 0, 2, q_actual),
+        ("Butilhioscina 10mg", "Antiespasmodico", (today + timedelta(days=280)).isoformat(), 20, 14, 4, q_actual),
+        ("Curitas adhesivas", "Material de curacion", (today + timedelta(days=700)).isoformat(), 120, 80, 20, q_actual),
+        ("Termometro digital", "Equipo de medicion", (today + timedelta(days=900)).isoformat(), 6, 5, 2, q_actual),
+        ("Oximetro de pulso", "Medicion saturacion", (today + timedelta(days=900)).isoformat(), 4, 3, 1, q_actual),
+        ("Paracetamol 500mg", "Analgesico", (today + timedelta(days=180)).isoformat(), 50, 10, 5, q_prev),
+        ("Gasas esteriles", "Material curacion", (today + timedelta(days=200)).isoformat(), 80, 12, 10, q_prev),
+        ("Suero oral", "Rehidratacion", (today + timedelta(days=90)).isoformat(), 40, 5, 5, q_prev),
     ]
     created_inv = 0
-    for nom, desc, cad, qi, qf, sm in inv_items:
-        if not db.scalar(select(Inventory).where(Inventory.medicamento_material == nom, Inventory.cuatrimestre == q_actual)):
-            db.add(Inventory(medicamento_material=nom, descripcion=desc, fecha_caducidad=cad, cantidad_inicio=qi, cantidad_fin=qf, stock_minimo=sm, cuatrimestre=q_actual))
+    for nom, desc, cad, qi, qf, sm, cuat in inv_items:
+        if not db.scalar(select(Inventory).where(Inventory.medicamento_material == nom, Inventory.cuatrimestre == cuat)):
+            db.add(Inventory(medicamento_material=nom, descripcion=desc, fecha_caducidad=cad, cantidad_inicio=qi, cantidad_fin=qf, stock_minimo=sm, cuatrimestre=cuat))
             created_inv += 1
 
-    # 5. Contactos
+    # 5. Contactos (6 contactos)
     created_cont = 0
-    for nom, cor, ar in [("Dr. Roberto Sanchez", "r.sanchez@hospital.gob.mx", "IMSS - Medicina Interna"), ("Lic. Patricia Leal", "p.leal@utgz.edu.mx", "Coordinacion Academica UTGZ")]:
+    contactos_demo = [
+        ("Dr. Roberto Sanchez", "r.sanchez@hospital.gob.mx", "IMSS - Medicina Interna"),
+        ("Lic. Patricia Leal", "p.leal@utgz.edu.mx", "Coordinacion Academica UTGZ"),
+        ("Enf. Carmen Bravo", "c.bravo@saludver.gob.mx", "Jurisdiccion Sanitaria"),
+        ("Dr. Javier Mendoza", "j.mendoza@cruzroja.org.mx", "Cruz Roja Mexicana"),
+        ("Psic. Laura Mendez", "l.mendez@utgz.edu.mx", "Orientacion Psicopedagogica UTGZ"),
+        ("Lic. Mario Cruz", "m.cruz@utgz.edu.mx", "Servicios Escolares UTGZ"),
+    ]
+    for nom, cor, ar in contactos_demo:
         if not db.scalar(select(Contact).where(Contact.correo == cor)):
             db.add(Contact(nombre=nom, correo=cor, area=ar, activo=True))
             created_cont += 1
 
-    # 6. Campanas de Salud con foto PNG generada
+    # 6. Campanas de Salud con foto PNG generada (6 campanas)
     def _make_banner(rgb, title_t, sub_t):
         img = Image.new("RGB", (720, 320), rgb)
         draw = ImageDraw.Draw(img)
@@ -2852,7 +2896,9 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
     camp_defs = [
         ("Jornada de Vacunacion Estacional", "Vacunacion", "activa", "Aplicacion gratuita de vacuna contra influenza y refuerzo tetanos para la comunidad estudiantil.", "Explanada Central UTGZ", "Presentar credencial escolar o folio SAMU", (32, 92, 69)),
         ("Semana de Prevencion Cardiovascular", "Prevencion", "activa", "Toma gratuita de presion arterial, glucosa capilar y orientacion nutricional.", "Modulo de Enfermeria", "Acudir en ayuno ligero para toma de glucosa", (24, 68, 102)),
+        ("Campana de Salud Visual y Optometria", "Prevencion", "activa", "Examen de agudeza visual gratuito y orientacion para toda la comunidad universitaria.", "Edificio B - Planta Baja", "Credencial vigente UTGZ", (74, 58, 112)),
         ("Taller de Primeros Auxilios Basicos", "Bienestar Integral", "proxima", "Aprende maniobra de Heimlich, RCP basico y atencion de heridas leves.", "Auditorio UTGZ", "Registro previo en modulo de Enfermeria", (45, 106, 79)),
+        ("Jornada de Salud Mental y Manejo de Estres", "Bienestar Integral", "proxima", "Platicas y dinamicas para manejo de ansiedad academica y habitos de sueno.", "Sala Audiovisual", "Entrada libre", (110, 72, 48)),
         ("Campana de Hidratacion Saludable", "Nutricion", "finalizada", "Entrega de sobres de hidratacion y platicas sobre golpe de calor.", "Canchas UTGZ", "Abierta a todo el alumnado", (90, 105, 120)),
     ]
     created_camp = 0
@@ -2866,13 +2912,24 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
             ))
             created_camp += 1
 
-    # 7. Solicitudes y Reportes
+    # 7. Solicitudes (15 registros) y Reportes (10 registros)
     created_sol = 0
     sol_defs = [
         ("SOL-DEMO-001", "Valoracion por dolor de cabeza frecuente", "pendiente", ""),
         ("SOL-DEMO-002", "Revision de presion arterial", "aceptada", "Acudir hoy a las 11:00 hrs al consultorio."),
         ("SOL-DEMO-003", "Curacion de raspadura leve en brazo", "atendida", "Curacion realizada y material entregado."),
         ("SOL-DEMO-004", "Orientacion sobre certificado medico", "pendiente", ""),
+        ("SOL-DEMO-005", "Seguimiento por malestar estomacal", "aceptada", "Te esperamos en horario matutino."),
+        ("SOL-DEMO-006", "Toma de temperatura y valoracion", "atendida", "Signos estables, se indica reposo."),
+        ("SOL-DEMO-007", "Revision por dolor muscular en hombro", "pendiente", ""),
+        ("SOL-DEMO-008", "Entrega de justificante por consulta externa", "aceptada", "Pasar a ventanilla de enfermeria."),
+        ("SOL-DEMO-009", "Control de glucosa capilar en ayuno", "atendida", "Resultado dentro de rango normal."),
+        ("SOL-DEMO-010", "Solicitud de cambio de vendaje", "pendiente", ""),
+        ("SOL-DEMO-011", "Orientacion sobre alergia estacional", "atendida", "Se brindaron recomendaciones preventivas."),
+        ("SOL-DEMO-012", "Valoracion por mareo leve", "rechazada", "Para urgencias acudir directamente al consultorio sin cita."),
+        ("SOL-DEMO-013", "Revision de botiquin para practica de campo", "aceptada", "Material listo para recoleccion."),
+        ("SOL-DEMO-014", "Toma de peso y talla para tramite", "atendida", "Registro actualizado."),
+        ("SOL-DEMO-015", "Consulta sobre vacunacion vigente", "pendiente", ""),
     ]
     for idx, (fol, mot, est, obs) in enumerate(sol_defs):
         if student_ids and not db.scalar(select(AttentionRequest).where(AttentionRequest.folio == fol)):
@@ -2888,8 +2945,15 @@ def nurse_cargar_demo(current=Depends(authenticated), db=Depends(db_session)):
     created_rep = 0
     rep_defs = [
         ("REP-DEMO-001", "error_nombre", "Falta mi segundo apellido en la ficha.", "recibido", ""),
-        ("REP-DEMO-002", "datos_incorrectos", "Mi numero de telefono cambio recientemente.", "en_revision", "Se verificando en sistema."),
+        ("REP-DEMO-002", "datos_incorrectos", "Mi numero de telefono cambio recientemente.", "en_revision", "Se esta verificando en sistema."),
         ("REP-DEMO-003", "problema_qr", "No se visualizaba mi credencial QR.", "resuelto", "Credencial regenerada correctamente."),
+        ("REP-DEMO-004", "matricula_incorrecta", "Aparece un digito mal en mi matricula.", "recibido", ""),
+        ("REP-DEMO-005", "error_carrera", "Cambie de programa educativo este cuatrimestre.", "en_revision", "Pendiente validar con Servicios Escolares."),
+        ("REP-DEMO-006", "contacto_emergencia", "Deseo corregir el nombre de mi tutor.", "resuelto", "Actualizado por enfermeria."),
+        ("REP-DEMO-007", "problema_qr", "Mi QR no escanea en el lector.", "recibido", ""),
+        ("REP-DEMO-008", "datos_incorrectos", "Fecha de nacimiento capturada incorrectamente.", "en_revision", "En revision documental."),
+        ("REP-DEMO-009", "error_nombre", "Acento o letra incorrecta en mi apellido.", "resuelto", "Nombre corregido en expediente."),
+        ("REP-DEMO-010", "otro", "Duda sobre vigencia de mi ficha medica.", "resuelto", "Se confirmo vigencia activa."),
     ]
     for idx, (fol, tipo, desc_r, est, res_n) in enumerate(rep_defs):
         if student_ids and not db.scalar(select(RecordProblemReport).where(RecordProblemReport.folio == fol)):
