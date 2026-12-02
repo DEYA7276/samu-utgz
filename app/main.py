@@ -1895,6 +1895,28 @@ def nurse_update_reporte(rep_id: int, d: dict, current=Depends(authenticated), d
 
 # --- FASE 4: CAMPANAS DE SALUD ---
 
+def _validate_campana_img(raw: str) -> str:
+    raw = str(raw or '').strip()
+    if not raw:
+        return ''
+    allowed = ('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')
+    if not raw.startswith(allowed):
+        bad('Formato de imagen no permitido. Usa JPG, PNG o WebP.', 400)
+    b64_part = raw.split(',', 1)[1]
+    try:
+        decoded = base64.b64decode(b64_part, validate=True)
+    except Exception:
+        bad('La imagen no es valida.', 400)
+    if len(decoded) > 1_500_000:
+        bad('La imagen supera el limite de 1.5 MB.', 413)
+    if raw.startswith('data:image/jpeg') and not decoded.startswith(b'\xff\xd8\xff'):
+        bad('El contenido no corresponde a una imagen JPG valida.', 400)
+    if raw.startswith('data:image/png') and not decoded.startswith(b'\x89PNG'):
+        bad('El contenido no corresponde a una imagen PNG valida.', 400)
+    if raw.startswith('data:image/webp') and not (decoded.startswith(b'RIFF') and decoded[8:12] == b'WEBP'):
+        bad('El contenido no corresponde a una imagen WebP valida.', 400)
+    return raw
+
 def _serialize_campana(c: Campana) -> dict:
     return {
         'id': c.id,
@@ -1906,6 +1928,7 @@ def _serialize_campana(c: Campana) -> dict:
         'requisitos': c.requisitos or '',
         'categoria': c.categoria or 'General',
         'estado': c.estado,
+        'imagen_data': getattr(c, 'imagen_data', '') or '',
         'created': c.created.strftime('%d/%m/%Y') if c.created else '',
         'updated': c.updated.strftime('%d/%m/%Y %H:%M') if c.updated else '',
     }
@@ -1944,6 +1967,7 @@ def nurse_create_campana(d: dict, current=Depends(authenticated), db=Depends(db_
         requisitos=clean(d, 'requisitos', False, 490),
         categoria=clean(d, 'categoria', False, 75) or 'General',
         estado=clean(d, 'estado', False, 20) or 'activa',
+        imagen_data=_validate_campana_img(d.get('imagen_data', '')),
         autor_id=current[0].id,
         created=t_now,
         updated=t_now
@@ -1970,6 +1994,10 @@ def nurse_update_campana(camp_id: int, d: dict, current=Depends(authenticated), 
     nuevo_estado = clean(d, 'estado', False, 20)
     if nuevo_estado in ('activa', 'proxima', 'finalizada', 'archivada'):
         c.estado = nuevo_estado
+    if d.get('quitar_imagen'):
+        c.imagen_data = ''
+    elif d.get('imagen_data'):
+        c.imagen_data = _validate_campana_img(d.get('imagen_data', ''))
     c.updated = t_now
     audit(db, current[0].id, 'editar_campana', 'campanas_salud', camp_id)
     db.commit()

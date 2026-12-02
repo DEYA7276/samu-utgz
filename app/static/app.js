@@ -852,6 +852,7 @@ function portalCampanasView(data){
 
   const renderCard = c => `
     <div class="paper" style="margin-bottom:16px">
+      ${c.imagen_data ? `<img src="${escapeHtml(c.imagen_data)}" alt="${escapeHtml(c.titulo)}" style="width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:12px;border:1px solid var(--line)">` : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px">
         <h3 style="margin:0;color:var(--navy)">${escapeHtml(c.titulo)}</h3>
         <div style="display:flex;gap:6px;align-items:center">
@@ -1832,6 +1833,7 @@ function campanasAdminView(data){
 
   const cards = list.map(c => `
     <div class="paper" style="margin-bottom:12px">
+      ${c.imagen_data ? `<img src="${escapeHtml(c.imagen_data)}" alt="${escapeHtml(c.titulo)}" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-bottom:10px;border:1px solid var(--line)">` : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
         <div>
           <h4 style="margin:0;color:var(--navy)">${escapeHtml(c.titulo)}</h4>
@@ -1882,6 +1884,17 @@ function campanasAdminView(data){
           <label class="field" style="grid-column:1/-1">Descripcion *
             <textarea name="descripcion" rows="3" required maxlength="2000">${escapeHtml(editing?.descripcion||'')}</textarea>
           </label>
+          <label class="field" style="grid-column:1/-1">Foto o cartel de la campaña (opcional, JPG/PNG/WebP max. 1.5 MB)
+            <input type="file" name="imagen" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+          </label>
+          ${editing?.imagen_data ? `
+            <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <img src="${escapeHtml(editing.imagen_data)}" alt="Vista previa" style="height:64px;width:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.86rem;cursor:pointer">
+                <input type="checkbox" name="quitar_imagen"> Quitar foto actual
+              </label>
+            </div>
+          ` : ''}
         </div>
         <div class="actions" style="margin-top:14px">
           <button type="submit" class="btn green sm">${editing ? 'Guardar cambios' : 'Publicar campaña'}</button>
@@ -3475,6 +3488,14 @@ document.addEventListener('submit',async e=>{
    if(btn)btn.disabled=true;
    try{
      const editId=form.dataset.editId;
+     const file=form.elements.imagen?.files?.[0];
+     if(file && file.size > 1500000){toast('La imagen supera el limite de 1.5 MB.',true);if(btn)btn.disabled=false;return}
+     let imagen_data='';
+     if(file){
+       imagen_data=await new Promise((resolve,reject)=>{
+         const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
+       });
+     }
      const payload={
        titulo:(form.elements.titulo?.value||'').trim(),
        categoria:(form.elements.categoria?.value||'General').trim(),
@@ -3483,7 +3504,9 @@ document.addEventListener('submit',async e=>{
        lugar:(form.elements.lugar?.value||'').trim(),
        estado:(form.elements.estado?.value||'activa').trim(),
        requisitos:(form.elements.requisitos?.value||'').trim(),
-       descripcion:(form.elements.descripcion?.value||'').trim()
+       descripcion:(form.elements.descripcion?.value||'').trim(),
+       imagen_data,
+       quitar_imagen:!!form.elements.quitar_imagen?.checked
      };
      if(editId){
        await api(`/api/enfermeria/campanas/${editId}`,{method:'PUT',data:payload});

@@ -243,6 +243,7 @@ class Campana(Base):
     requisitos: Mapped[str] = mapped_column(String(500), default='')
     categoria: Mapped[str] = mapped_column(String(80), default='General', index=True)
     estado: Mapped[str] = mapped_column(String(20), default='activa', index=True)
+    imagen_data: Mapped[str] = mapped_column(Text, default='')
     autor_id: Mapped[int | None] = mapped_column(ForeignKey('personal.id'), nullable=True)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -315,6 +316,9 @@ def init_db():
                 conn.execute(text('ALTER TABLE fichas_medicas ADD COLUMN observaciones_correccion VARCHAR(500) DEFAULT ""'))
             if 'status_updated' not in student_cols:
                 conn.execute(text('ALTER TABLE fichas_medicas ADD COLUMN status_updated TIMESTAMP'))
+            camp_cols = [r[1] for r in conn.execute(text('PRAGMA table_info(campanas_salud)')).fetchall()]
+            if camp_cols and 'imagen_data' not in camp_cols:
+                conn.execute(text('ALTER TABLE campanas_salud ADD COLUMN imagen_data TEXT DEFAULT ""'))
     else:
         with engine.begin() as conn:
             try:
@@ -329,6 +333,7 @@ def init_db():
                 conn.execute(text('ALTER TABLE fichas_medicas ADD COLUMN IF NOT EXISTS qr_token VARCHAR(64)'))
                 conn.execute(text('ALTER TABLE fichas_medicas ADD COLUMN IF NOT EXISTS observaciones_correccion VARCHAR(500) DEFAULT \'\''))
                 conn.execute(text('ALTER TABLE fichas_medicas ADD COLUMN IF NOT EXISTS status_updated TIMESTAMP WITH TIME ZONE'))
+                conn.execute(text('ALTER TABLE campanas_salud ADD COLUMN IF NOT EXISTS imagen_data TEXT DEFAULT \'\''))
             except Exception:
                 pass
 
