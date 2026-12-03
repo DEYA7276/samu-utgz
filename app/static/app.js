@@ -436,7 +436,7 @@ function studentPortalLayout(content, title, sub){
 function loginEstudianteView(){
   return frame(`
     <main class="hero" style="max-width:980px;margin:24px auto;padding:20px 16px">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;align-items:start">
         <div class="auth-card-panel">
           <span class="eyebrow">Portal Estudiantil · UTGZ</span>
           <h2 style="margin:6px 0 10px;color:var(--navy)">Ingreso para Estudiantes</h2>
@@ -1480,7 +1480,7 @@ function welcome(){
         </div>
         <img class="hero-art" src="${logo}" alt="Samu, cocodrilo medico" style="max-width:170px">
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:24px;width:100%">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;width:100%">
         ${studentCard}
         ${nurseCard}
       </div>
@@ -2014,7 +2014,7 @@ function dashboard(d){
     </tr>`).join('');
 
   return adminLayout(`
-    <div class="stats" style="grid-template-columns:repeat(6,minmax(0,1fr))">
+    <div class="stats stats-6">
       ${stats.map(([label, n, isAccent, sub])=>`
         <div class="stat ${isAccent?'accent':''}">
           <small>${label}</small>
@@ -2035,7 +2035,7 @@ function dashboard(d){
       ${quickActions}
     </section>
 
-    <div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px" class="dash-split">
+    <div class="dash-split">
       <section class="paper">
         <div class="section-title">
           <div>
@@ -2059,7 +2059,7 @@ function dashboard(d){
       </section>
     </div>
 
-    <div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-top:18px" class="dash-split">
+    <div class="dash-split">
       <section class="paper">
         <div class="section-title">
           <div>
@@ -2358,7 +2358,7 @@ function renderHistory(h){
         <button class="btn sm outline" id="hist-clear-btn" data-studentid="${st.id}">Ver todo el historial</button>
       </div>
 
-      <div class="stats" style="grid-template-columns:repeat(3,1fr);margin:16px 0">
+      <div class="stats stats-3" style="margin:16px 0">
         <div class="stat"><small>Atenciones en bitácora</small><b>${h.total_atenciones}</b></div>
         <div class="stat"><small>Canalizaciones externas</small><b>${h.total_canalizaciones}</b></div>
         <div class="stat accent"><small>Total de eventos</small><b>${h.total_eventos}</b></div>
@@ -2439,7 +2439,7 @@ function importarView(previewData = null){
 
       ${previewData ? `
         <div class="preview-results" style="margin-top:22px">
-          <div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+          <div class="stats stats-4" style="margin-bottom:16px">
             <div class="stat"><small>Total de filas</small><b>${previewData.total}</b></div>
             <div class="stat accent"><small>Nuevos a registrar</small><b>${previewData.nuevos_count}</b></div>
             <div class="stat"><small>Duplicados (actualizables)</small><b>${previewData.duplicados_count}</b></div>
