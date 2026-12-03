@@ -1,0 +1,9 @@
+downloads/
+android_flutter/
+private/
+tests/
+.venv/
+__pycache__/
+*.pyc
+seed_demo.py
+verify_seed.py

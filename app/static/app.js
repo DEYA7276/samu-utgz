@@ -1484,6 +1484,14 @@ function welcome(){
         ${studentCard}
         ${nurseCard}
       </div>
+      <div class="paper" style="margin-top:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px">
+        <div>
+          <span class="eyebrow">Aplicacion Movil Android</span>
+          <h3 style="margin:4px 0 4px;color:var(--navy)">Descarga SAMU en tu celular</h3>
+          <p class="muted" style="margin:0;font-size:0.88rem">Instala la aplicacion oficial para Android (.apk, 42.7 MB) y lleva tu credencial QR y avisos contigo.</p>
+        </div>
+        <a href="https://github.com/DEYA7276/samu-utgz/raw/main/downloads/samu-utgz.apk" download="SAMU-UTGZ.apk" target="_blank" rel="noopener noreferrer" class="btn green" style="text-decoration:none;white-space:nowrap">Descargar APK (Android)</a>
+      </div>
     </main>
   `, true);
 }
