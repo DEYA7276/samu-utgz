@@ -1477,41 +1477,43 @@ def student_avisos_leer_todos(auth: tuple[Student, StudentSession] = Depends(stu
 
 @app.post('/api/estudiante/datos-contacto/solicitar-otp')
 def student_solicitar_otp_contacto(auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
-    import random, string
     student, _ = auth
     level = student_access_level(student)
     if level < 1:
         bad('Se requiere una ficha medica registrada.', 403)
-    email = student.email
+    email = student.email_verificacion
     if not email:
         bad('No hay correo electronico asociado a tu cuenta de estudiante.', 400)
-    # Invalidar OTPs previos del estudiante para este proposito
-    db.query(EmailOTP).filter(EmailOTP.email == email, EmailOTP.used == False).delete()
+    db.query(EmailOTP).filter(EmailOTP.email == email, EmailOTP.consumed == False).update({'consumed': True})
+    codigo = f"{secrets.randbelow(900000) + 100000}"
+    code_hash = hashlib.sha256(codigo.encode()).hexdigest()
+    db.add(EmailOTP(
+        email=email,
+        code_hash=code_hash,
+        expires=now() + timedelta(minutes=15),
+        attempts=0,
+        consumed=False
+    ))
     db.commit()
-    code = ''.join(random.choices(string.digits, k=6))
-    otp = EmailOTP(email=email, code=code)
-    db.add(otp)
-    db.commit()
-    try:
-        send_email(email, 'Codigo de verificacion SAMU', f'''
-Hola {student.name or "Estudiante"},
+    cuerpo = f"""Hola {student.nombre_aspirante or "Estudiante"},
 
 Tu codigo de verificacion para actualizar tus datos de contacto de emergencia en SAMU es:
 
-  {code}
+  {codigo}
 
 Este codigo es valido por 15 minutos. No lo compartas con nadie.
 Si no solicitaste este cambio, ignora este correo.
 
-SAMU - Sistema de Atencion Medica Universitaria
-''')
+SAMU - Sistema de Atencion Medica Universitaria"""
+    try:
+        mailer.send_mail(to=email, subject='Codigo de verificacion SAMU', body=cuerpo)
     except Exception as ex:
-        bad(f'No se pudo enviar el correo de verificacion: {ex}', 500)
+        if PROD:
+            bad(f'No se pudo enviar el correo de verificacion: {ex}', 500)
     return {'ok': True, 'mensaje': f'Codigo enviado a {email[:3]}***{email[email.find("@"):]}'}
 
 @app.put('/api/estudiante/datos-contacto-verificado')
 def student_actualizar_contacto_verificado(d: dict, auth: tuple[Student, StudentSession] = Depends(student_auth_dependency), db=Depends(db_session)):
-    import datetime
     student, _ = auth
     level = student_access_level(student)
     if level < 1:
@@ -1519,18 +1521,20 @@ def student_actualizar_contacto_verificado(d: dict, auth: tuple[Student, Student
     otp_code = (d.get('otp') or '').strip()
     if not otp_code:
         bad('El codigo de verificacion es obligatorio.', 400)
-    email = student.email
-    otp_row = db.query(EmailOTP).filter(
+    email = student.email_verificacion
+    otp_row = db.scalar(select(EmailOTP).where(
         EmailOTP.email == email,
-        EmailOTP.code == otp_code,
-        EmailOTP.used == False
-    ).first()
-    if not otp_row:
-        bad('Codigo de verificacion invalido o ya utilizado.', 400)
-    age = (datetime.datetime.utcnow() - otp_row.created_at).total_seconds()
-    if age > 900:
-        bad('El codigo de verificacion ha expirado. Solicita uno nuevo.', 400)
-    otp_row.used = True
+        EmailOTP.consumed == False
+    ).order_by(desc(EmailOTP.created)))
+    if not otp_row or naive_utc(otp_row.expires) < now():
+        bad('El codigo de verificacion ha expirado o no es valido.', 400)
+    if otp_row.attempts >= 5:
+        bad('Demasiados intentos fallidos. Solicita un nuevo codigo.', 429)
+    if hashlib.sha256(otp_code.encode()).hexdigest() != otp_row.code_hash:
+        otp_row.attempts += 1
+        db.commit()
+        bad('Codigo de verificacion invalido.', 400)
+    otp_row.consumed = True
     tel_personal = clean(d, 'telefono_personal', False, 40)
     nombre_contacto = clean(d, 'nombre_contacto_emergencia', True, 200)
     tel_contacto = clean(d, 'telefono_contacto_emergencia', True, 40)

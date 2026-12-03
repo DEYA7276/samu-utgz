@@ -1,4 +1,4 @@
-"""
+r"""
 seed_demo.py – Inserta datos de prueba en SAMU para demostrar graficas y vistas.
 Ejecutar desde la raiz del proyecto:
     .venv\Scripts\python seed_demo.py
