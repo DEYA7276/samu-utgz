@@ -107,8 +107,9 @@ function icon(name, size=18, cls=''){
   }
 }
 
-function themeToggle(){return `<button class="btn secondary sm theme-toggle" type="button" data-theme-toggle aria-pressed="${S.dark}">${S.dark?`${icon('sun',14)} Modo claro`:`${icon('moon',14)} Modo oscuro`}</button>`}
-function setTheme(dark){S.dark=dark;document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('samu-theme',dark?'dark':'light');const meta=$('meta[name="theme-color"]');if(meta)meta.content=dark?'#183d30':'#28684f';$$('[data-theme-toggle]').forEach(b=>{b.innerHTML=dark?`${icon('sun',14)} Modo claro`:`${icon('moon',14)} Modo oscuro`;b.setAttribute('aria-pressed',String(dark))})}
+function themeToggle(){return `<button class="btn secondary sm theme-toggle" type="button" data-theme-toggle aria-label="Cambiar tema" aria-pressed="${S.dark}">${S.dark?`${icon('sun',16)}<span class="theme-label"> Modo claro</span>`:`${icon('moon',16)}<span class="theme-label"> Modo oscuro</span>`}</button>`}
+function hamburgerBtn(){return `<button type="button" class="btn secondary sm mobile-menu-btn" data-mobile-menu aria-label="Abrir menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>`}
+function setTheme(dark){S.dark=dark;document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('samu-theme',dark?'dark':'light');const meta=$('meta[name="theme-color"]');if(meta)meta.content=dark?'#183d30':'#28684f';$$('[data-theme-toggle]').forEach(b=>{b.innerHTML=dark?`${icon('sun',16)}<span class="theme-label"> Modo claro</span>`:`${icon('moon',16)}<span class="theme-label"> Modo oscuro</span>`;b.setAttribute('aria-pressed',String(dark))})}
 const logo='/static/assets/samu-original.png';
 const nowDate=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const currentQuarter=()=>{const d=new Date(),m=d.getMonth();return `${['ENE-ABR','MAY-AGO','SEP-DIC'][Math.floor(m/4)]} ${d.getFullYear()}`};
@@ -351,10 +352,13 @@ function frame(content,inner=false){
       ? `<button class="btn primary sm" data-view="dashboard">Panel Enfermeria</button>`
       : `<button class="btn primary sm" data-view="login">Enfermeria</button>`;
     return `<header class="hero-header">
-      <a href="/" class="brand" data-view="inicio">
-        <img src="${logo}" alt="Samu">
-        <span><strong>SAMU</strong><small>Atencion Medica Universitaria</small></span>
-      </a>
+      <div class="header-top-row">
+        <a href="/" class="brand" data-view="inicio">
+          <img src="${logo}" alt="Samu">
+          <span><strong>SAMU</strong><small>Atencion Medica Universitaria</small></span>
+        </a>
+        <div class="mobile-controls">${themeToggle()}${hamburgerBtn()}</div>
+      </div>
       <div class="header-actions">
         ${themeToggle()}
         ${studentBtn}
@@ -389,11 +393,14 @@ function studentMenu(){
     ['portal_campanas', 'heart', 'Campañas de Salud', true]
   ];
   return `<aside class="sidebar">
-    <a class="brand" href="/portal-estudiante" data-view="portal_inicio">
-      <img src="${logo}" alt="Samu">
-      <span><strong>SAMU</strong><small>Portal Estudiantil</small></span>
-    </a>
-    <div style="padding:12px 14px;margin-bottom:12px;background:rgba(40,104,79,0.08);border-radius:12px">
+    <div class="sidebar-top">
+      <a class="brand" href="/portal-estudiante" data-view="portal_inicio">
+        <img src="${logo}" alt="Samu">
+        <span><strong>SAMU</strong><small>Portal Estudiantil</small></span>
+      </a>
+      <div class="mobile-controls">${themeToggle()}${hamburgerBtn()}</div>
+    </div>
+    <div class="student-level-box" style="padding:12px 14px;margin-bottom:12px;background:rgba(40,104,79,0.08);border-radius:12px">
       <div style="font-size:0.72rem;font-weight:700;color:var(--sea);text-transform:uppercase;letter-spacing:0.5px">Nivel de Acceso</div>
       <div style="font-size:0.86rem;font-weight:700;color:var(--navy);margin-top:2px">${escapeHtml(s.nivel_nombre || 'Acceso Estudiantil')}</div>
     </div>
@@ -1652,7 +1659,7 @@ function menu(){
    ['inventario','inventario','Inventario'],
    ['contactos','contactos','Correos guardados']
  ];
- return `<aside class="sidebar"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermeria UTGZ</small></span></a><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
+ return `<aside class="sidebar"><div class="sidebar-top"><a class="brand" href="/enfermeria" data-view="dashboard"><img src="${logo}" alt="Samu"><span><strong>SAMU</strong><small>Enfermeria UTGZ</small></span></a><div class="mobile-controls">${themeToggle()}${hamburgerBtn()}</div></div><nav class="side-menu">${entries.map(([id,iconName,label])=>`<button data-view="${id}" class="${S.view===id?'active':''}"><span class="nav-icon" aria-hidden="true">${icon(iconName,18)}</span>${label}</button>`).join('')}<button id="logout"><span class="nav-icon" aria-hidden="true">${icon('logout',18)}</span>Cerrar sesión</button></nav><div class="side-footer">Los expedientes requieren autenticación. Cierra sesión al terminar.</div></aside>`
 }
 function adminLayout(content,title,sub){
   const syncBtn = S.syncPendingCount > 0 ? `<button type="button" class="sync-badge" id="btn-sync-now" style="cursor:pointer" title="Sincronizar registros con el servidor">${S.syncPendingCount} pendiente(s)</button>` : '';
@@ -2964,6 +2971,15 @@ document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-view],[data-invfilter],[data-bitacora-tab],[data-referral-tab],[data-editfiche],[data-cancel-edit],.quick-card,#btn-browse-file,#btn-confirm-import,#btn-cancel-import');
  if(!t)return;
 
+ if(t.dataset.mobileMenu!==undefined){
+   const host=t.closest('.sidebar, .hero-header');
+   if(host){
+     const open=host.classList.toggle('open');
+     t.setAttribute('aria-expanded',String(open));
+   }
+   return;
+ }
+
  if(t.dataset.themeToggle!==undefined){setTheme(!S.dark);return}
 
  if(t.id==='btn-google-login'){
@@ -3142,6 +3158,7 @@ document.addEventListener('click',async e=>{
 
  if(t.dataset.view){
    e.preventDefault();
+   $$('.sidebar.open, .hero-header.open').forEach(el=>el.classList.remove('open'));
    if(t.dataset.bitacoraTab)S.bitacoraTab=t.dataset.bitacoraTab;
    if(t.dataset.referralTab)S.referralTab=t.dataset.referralTab;
    view(t.dataset.view);
