@@ -1,10 +1,10 @@
 // Service Worker PWA para SAMU UTGZ - Offline avanzado, Background Sync y Web Push
-const CACHE = 'samu-pwa-v3.0.18';
+const CACHE = 'samu-pwa-v3.0.19';
 const ASSETS = [
   '/',
   '/index.html',
-  '/static/style.css?v=3.0.18',
-  '/static/app.js?v=3.0.18',
+  '/static/style.css?v=3.0.19',
+  '/static/app.js?v=3.0.19',
   '/manifest.webmanifest',
   '/static/assets/samu-original.png',
   '/static/assets/icon-192.png',

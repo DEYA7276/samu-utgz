@@ -2999,7 +2999,7 @@ document.addEventListener('click',async e=>{
 
      const authWindow=window.open(r.url,'_blank');
      if(!authWindow || authWindow.closed || typeof authWindow.closed==='undefined'){
-       window.location.href=r.url;
+       window.location.replace(r.url);
        return;
      }
 

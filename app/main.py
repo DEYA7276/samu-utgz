@@ -213,13 +213,13 @@ def render_oauth_success(name: str, token: str, target_url: str = '/enfermeria',
     </div>
     <h1>Autenticacion exitosa</h1>
     <p>Bienvenida(o), <strong>{safe_name}</strong>. Tu cuenta de Google ha sido verificada.</p>
-    <a href="{safe_url}" class="btn" id="btn-continue">{safe_label}</a>
+    <a href="{safe_url}" class="btn" id="btn-continue" onclick="event.preventDefault();window.location.replace('{safe_url}')">{safe_label}</a>
     <p class="hint">Puedes regresar a la ventana principal; tu acceso se activo automaticamente.</p>
   </div>
   <script>
     setTimeout(function() {{
       try {{ if(window.opener && !window.opener.closed) window.close(); }} catch(e) {{}}
-      window.location.href = '{safe_url}';
+      window.location.replace('{safe_url}');
     }}, 900);
   </script>
 </body>
@@ -492,7 +492,12 @@ async def google_auth_callback(code: str = None, state: str = None, error: str =
         return Response(content=render_oauth_error('Inicio de sesión cancelado o denegado por Google.', error), media_type='text/html')
         
     if not state or state not in OAUTH_STATES:
-        return Response(content=render_oauth_error('Estado de seguridad inválido o solicitud expirada.', 'INVALID_STATE'), media_type='text/html', status_code=400)
+        if request:
+            if request.cookies.get('samu_student_token'):
+                return RedirectResponse('/portal-estudiante', status_code=302, headers={'Cache-Control': 'no-store'})
+            if request.cookies.get(COOKIE):
+                return RedirectResponse('/enfermeria', status_code=302, headers={'Cache-Control': 'no-store'})
+        return Response(content=render_oauth_error('Estado de seguridad inválido o solicitud expirada.', 'INVALID_STATE'), media_type='text/html', status_code=400, headers={'Cache-Control': 'no-store'})
 
     state_data = OAUTH_STATES[state]
     if now() > state_data['expires']:
