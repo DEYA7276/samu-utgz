@@ -494,9 +494,9 @@ async def google_auth_callback(code: str = None, state: str = None, error: str =
     if not state or state not in OAUTH_STATES:
         if request:
             if request.cookies.get('samu_student_token'):
-                return RedirectResponse('/portal-estudiante', status_code=302, headers={'Cache-Control': 'no-store'})
+                return Response(status_code=302, headers={'Location': '/portal-estudiante', 'Cache-Control': 'no-store'})
             if request.cookies.get(COOKIE):
-                return RedirectResponse('/enfermeria', status_code=302, headers={'Cache-Control': 'no-store'})
+                return Response(status_code=302, headers={'Location': '/enfermeria', 'Cache-Control': 'no-store'})
         return Response(content=render_oauth_error('Estado de seguridad inválido o solicitud expirada.', 'INVALID_STATE'), media_type='text/html', status_code=400, headers={'Cache-Control': 'no-store'})
 
     state_data = OAUTH_STATES[state]
